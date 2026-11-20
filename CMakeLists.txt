@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(academy_reports VERSION 0.1.0 LANGUAGES CXX)
+project(academy_reports VERSION 0.1.0 LANGUAGES C CXX)
 
 # --- Language standard (binding: C++20, no compiler extensions) -------------
 set(CMAKE_CXX_STANDARD 20)
@@ -29,9 +29,25 @@ add_library(academy_core
   src/validation/import_outcome.cpp
   src/validation/name_matcher.cpp
   src/adapters/csv/csv.cpp
+  src/adapters/sqlite/connection.cpp
 )
 target_include_directories(academy_core PUBLIC src)
-target_link_libraries(academy_core PRIVATE academy_warnings)
+target_link_libraries(academy_core PRIVATE academy_warnings academy_sqlite)
+
+# --- SQLite: prefer a vendored amalgamation, fall back to the system lib ------
+# Your SRS vendors the amalgamation for hermetic builds. Drop sqlite3.c/sqlite3.h
+# into third_party/sqlite/ and it is used automatically; otherwise the system
+# libsqlite3-dev is used (enough to build and test the wrapper).
+if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/sqlite/sqlite3.c)
+  add_library(academy_sqlite STATIC third_party/sqlite/sqlite3.c)
+  target_include_directories(academy_sqlite PUBLIC third_party/sqlite)
+  message(STATUS "SQLite: vendored amalgamation")
+else()
+  find_package(SQLite3 REQUIRED)
+  add_library(academy_sqlite INTERFACE)
+  target_link_libraries(academy_sqlite INTERFACE SQLite::SQLite3)
+  message(STATUS "SQLite: system libsqlite3")
+endif()
 
 # --- The application ---------------------------------------------------------
 add_executable(academy src/main.cpp)
@@ -54,6 +70,7 @@ add_executable(academy_tests
   tests/unit/import_outcome_test.cpp
   tests/unit/name_matcher_test.cpp
   tests/unit/csv_test.cpp
+  tests/unit/connection_test.cpp
 )
 target_link_libraries(academy_tests PRIVATE
   academy_core academy_warnings Catch2::Catch2WithMain)
