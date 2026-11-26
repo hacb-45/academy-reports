@@ -32,6 +32,8 @@ add_library(academy_core
   src/adapters/sqlite/connection.cpp
   src/adapters/sqlite/transaction.cpp
   src/adapters/sqlite/statement.cpp
+  src/adapters/sqlite/migrations.cpp
+  src/adapters/sqlite/sqlite_repository.cpp
   src/ports/clock.cpp
   src/ports/logger.cpp
 )
@@ -77,6 +79,7 @@ add_executable(academy_tests
   tests/unit/connection_test.cpp
   tests/unit/transaction_test.cpp
   tests/unit/statement_test.cpp
+  tests/unit/sqlite_repository_test.cpp
   tests/unit/ports_test.cpp
 )
 target_link_libraries(academy_tests PRIVATE

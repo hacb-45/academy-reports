@@ -1,0 +1,81 @@
+#include "adapters/sqlite/sqlite_repository.h"
+
+#include "adapters/sqlite/connection.h"
+#include "adapters/sqlite/statement.h"
+
+namespace academy {
+
+std::optional<StudentId> SqliteRepository::findStudent(std::string_view name, int year,
+                                                       ClassId cls) {
+  // SQL:
+  //   SELECT id FROM students
+  //    WHERE full_name = ? AND year_of_study = ? AND class_id = ?
+  //    LIMIT 1;
+  // TODO: prepare a db::Statement on conn_, bind (1)=name (2)=year (3)=cls
+  //   (1-based!), then step() ONCE:
+  //     - if it returns true  -> return columnInt(0);
+  //     - if it returns false -> return std::nullopt;
+  //   Exact match only -- fuzzy matching is matchName()'s job, not the store's.
+  db::Statement sel{
+      conn_,
+      "SELECT id FROM students WHERE full_name = ? AND year_of_study = ? AND class_id = "
+      "? LIMIT 1;"};
+  sel.bind(1, name);
+  sel.bind(2, year);
+  sel.bind(3, cls);
+  if (sel.step()) {
+    return static_cast<StudentId>(sel.columnInt(0));
+  }
+  return std::nullopt;
+}
+
+StudentId SqliteRepository::addStudent(std::string_view name, int year, ClassId cls) {
+  // SQL:
+  //   INSERT INTO students(full_name, year_of_study, class_id) VALUES(?, ?, ?);
+  // TODO: prepare + bind (1)=name (2)=year (3)=cls, then step() (an INSERT yields
+  //   no rows, so step() returns false -- that's expected, not an error).
+  //
+  //   Then fetch the new row's id. Simplest, and it reuses the wrapper:
+  //     db::Statement idq{conn_, "SELECT last_insert_rowid();"};
+  //     idq.step();
+  //     return static_cast<StudentId>(idq.columnInt(0));
+  //   (last_insert_rowid() is a property of the CONNECTION, valid right after the
+  //    INSERT on it. The C API sqlite3_last_insert_rowid(conn_.handle()) is the
+  //    alternative, but the SELECT keeps this file free of <sqlite3.h>.)
+  //
+  //   No BEGIN/COMMIT here: when a service imports many rows it wraps the whole
+  //   loop in one db::Transaction (M5d). The repository stays transaction-agnostic.
+  db::Statement ins{conn_,
+                    "INSERT INTO students(full_name, year_of_study, class_id) VALUES(?, ?, ?);"};
+  ins.bind(1, name);
+  ins.bind(2, year);
+  ins.bind(3, cls);
+  if (!ins.step()) {
+    db::Statement idq{conn_, "SELECT last_insert_rowid();"};
+    if (!idq.step()) {
+      throw std::runtime_error("Unexpected last_insert_rowid() result: step() returned false");
+    }
+    return static_cast<StudentId>(idq.columnInt(0));
+  }
+  throw std::runtime_error("Unexpected INSERT result: step() returned true");
+}
+
+std::vector<RosterEntry> SqliteRepository::rosterForClass(ClassId cls) {
+  // SQL:
+  //   SELECT id, full_name FROM students WHERE class_id = ? ORDER BY id;
+  // TODO: prepare + bind(1)=cls, then loop:
+  //     std::vector<RosterEntry> roster;
+  //     while (sel.step()) roster.push_back({sel.columnInt(0), sel.columnText(1)});
+  //     return roster;
+  //   (full_name is NOT NULL in the schema, so the throwing columnText is safe
+  //    here -- no SQL NULL to guard against.)
+  db::Statement sel{conn_, "SELECT id, full_name FROM students WHERE class_id = ? ORDER BY id;"};
+  sel.bind(1, cls);
+  std::vector<RosterEntry> roster;
+  while (sel.step()) {
+    roster.push_back({static_cast<StudentId>(sel.columnInt(0)), sel.columnText(1)});
+  }
+  return roster;
+}
+
+}  // namespace academy
