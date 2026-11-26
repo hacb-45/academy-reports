@@ -117,7 +117,6 @@ std::string quoteField(std::string_view field, char delim) {
 }
 
 std::string writeDocument(const std::vector<std::vector<std::string>>& rows, char delim) {
-  // TODO:
   //  - start the result with the BOM: std::string out{kBom};
   //  - for each row: join quoteField(field, delim) with `delim` between fields,
   //    then append "\r\n" after the row.
