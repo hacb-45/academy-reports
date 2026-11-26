@@ -31,6 +31,8 @@ add_library(academy_core
   src/adapters/csv/csv.cpp
   src/adapters/sqlite/connection.cpp
   src/adapters/sqlite/transaction.cpp
+  src/ports/clock.cpp
+  src/ports/logger.cpp
 )
 target_include_directories(academy_core PUBLIC src)
 target_link_libraries(academy_core PRIVATE academy_warnings academy_sqlite)
@@ -73,9 +75,13 @@ add_executable(academy_tests
   tests/unit/csv_test.cpp
   tests/unit/connection_test.cpp
   tests/unit/transaction_test.cpp
+  tests/unit/ports_test.cpp
 )
 target_link_libraries(academy_tests PRIVATE
   academy_core academy_warnings academy_sqlite Catch2::Catch2WithMain)
+
+# Tests include shared doubles as "support/fakes.h" -- put tests/ on the path.
+target_include_directories(academy_tests PRIVATE tests)
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
