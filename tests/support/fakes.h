@@ -5,6 +5,7 @@
 // you fill them in, then the ports_test assertions turn green.
 
 #include <chrono>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -49,8 +50,9 @@ class CapturingLogger final : public academy::ILogger {
 };
 
 // A map/vector-backed IRepository -- enough to exercise RosterService (M5d)
-// with no real database.
-class InMemoryRepository final : public academy::IRepository {
+// with no real database. Not `final`: tests subclass it to inject failures
+// (e.g. a FailingRepo whose addStudent throws, to check rollback).
+class InMemoryRepository : public academy::IRepository {
  public:
   [[nodiscard]] std::optional<academy::StudentId> findStudent(std::string_view name, int year,
                                                               academy::ClassId cls) override {
@@ -82,6 +84,20 @@ class InMemoryRepository final : public academy::IRepository {
       }
     }
     return roster;
+  }
+
+  void runInTransaction(const std::function<void()>& work) override {
+    std::vector<FakesRow> snapshotRows = rows_;
+    academy::StudentId snapshotLastId = lastId_;
+    try {
+      work();  // the service's per-row loop runs here, on the fake
+    } catch (...) {
+      // restore the snapshot
+      rows_ = snapshotRows;
+      lastId_ = snapshotLastId;
+      throw;  // rethrow the exception to propagate it
+    }
+    // If work() returns normally, we keep the changes (do nothing).
   }
 
  private:

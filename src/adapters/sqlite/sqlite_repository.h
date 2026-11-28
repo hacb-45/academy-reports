@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,7 @@ class SqliteRepository final : public IRepository {
                                                      ClassId cls) override;
   StudentId addStudent(std::string_view name, int year, ClassId cls) override;
   [[nodiscard]] std::vector<RosterEntry> rosterForClass(ClassId cls) override;
+  void runInTransaction(const std::function<void()>& work) override;
 
  private:
   db::Connection& conn_;  // borrowed; the caller owns it and the transaction boundary

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -46,7 +47,14 @@ class IRepository {
   // shape matchName() consumes at import time.
   [[nodiscard]] virtual std::vector<RosterEntry> rosterForClass(ClassId cls) = 0;
 
-  // TODO (M5d): import-facing operations grow here when ImportService needs
+  // Unit of Work: run `work` as ONE atomic transaction. Every repository
+  // mutation made inside `work` commits together; if `work` throws, none of them
+  // persist (FR-47, all-or-nothing). This is how a SERVICE controls the
+  // transaction boundary WITHOUT depending on db::Connection -- the SQLite
+  // adapter wraps it in a db::Transaction, the in-memory fake snapshots itself.
+  virtual void runInTransaction(const std::function<void()>& work) = 0;
+
+  // TODO (later): import-facing operations grow here when ImportService needs
   //   them, e.g.
   //     virtual EntryId insertEntry(StudentId, ClassId, PeriodId, ...) = 0;
   //     virtual void addAttendanceDay(EntryId, std::chrono::year_month_day) = 0;

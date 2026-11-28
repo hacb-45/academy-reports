@@ -1,7 +1,10 @@
 #include "adapters/sqlite/sqlite_repository.h"
 
+#include <functional>
+
 #include "adapters/sqlite/connection.h"
 #include "adapters/sqlite/statement.h"
+#include "adapters/sqlite/transaction.h"
 
 namespace academy {
 
@@ -76,6 +79,15 @@ std::vector<RosterEntry> SqliteRepository::rosterForClass(ClassId cls) {
     roster.push_back({static_cast<StudentId>(sel.columnInt(0)), sel.columnText(1)});
   }
   return roster;
+}
+
+void SqliteRepository::runInTransaction(const std::function<void()>& work) {
+  //   If work() throws, control leaves this function via the exception, tx's
+  //   destructor runs WITHOUT commit() -> ROLLBACK, and the exception keeps
+  //   propagating. That single line of RAII is the whole all-or-nothing guarantee.
+  db::Transaction tx{conn_};
+  work();       // the service's per-row loop runs here, on conn_
+  tx.commit();  // reached only if work() did NOT throw
 }
 
 }  // namespace academy

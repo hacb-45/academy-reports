@@ -36,6 +36,7 @@ add_library(academy_core
   src/adapters/sqlite/sqlite_repository.cpp
   src/ports/clock.cpp
   src/ports/logger.cpp
+  src/services/roster_service.cpp
 )
 target_include_directories(academy_core PUBLIC src)
 target_link_libraries(academy_core PRIVATE academy_warnings academy_sqlite)
@@ -80,6 +81,7 @@ add_executable(academy_tests
   tests/unit/transaction_test.cpp
   tests/unit/statement_test.cpp
   tests/unit/sqlite_repository_test.cpp
+  tests/unit/roster_service_test.cpp
   tests/unit/ports_test.cpp
 )
 target_link_libraries(academy_tests PRIVATE
