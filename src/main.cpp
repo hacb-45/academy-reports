@@ -1,18 +1,20 @@
-#include <iostream>
 #include <span>
 #include <string_view>
+#include <vector>
 
-#include "util/version.h"
+#include "cli/cli.h"
 
 int main(int argc, char* argv[]) {
+  // Adapt the C-style argv into string_views and hand everything after the
+  // program name to the (testable) CLI. main stays trivial: all behaviour and
+  // the exit-code contract live in runCli.
+  const std::span<char*> raw(argv, static_cast<std::size_t>(argc));
 
-    // View argv as a span instead of doing raw pointer arithmetic.
-    const std::span<char*> args(argv, static_cast<std::size_t>(argc));
+  std::vector<std::string_view> args;
+  args.reserve(raw.empty() ? 0 : raw.size() - 1);
+  for (std::size_t i = 1; i < raw.size(); ++i) {
+    args.emplace_back(raw[i]);
+  }
 
-    if (args.size() >= 2 && std::string_view{args[1]} == "--version") {
-        std::cout << "academy " << academy::versionString() << '\n';
-        return 0;
-    }
-    std::cout << "usage: academy --version\n";
-    return 3;  // exit-code contract: 3 = usage error
+  return academy::cli::runCli(args);
 }
