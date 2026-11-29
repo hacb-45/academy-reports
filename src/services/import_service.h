@@ -8,7 +8,8 @@
 
 namespace academy {
 
-class ILogger;  // forward declaration -- we only hold a reference
+class ILogger;  // forward declarations -- we only hold references
+class IClock;
 
 // Validates teacher submission CSVs against the roster and the reporting period.
 // This is the DRY-RUN / validation pass: it reads the roster and writes nothing.
@@ -21,16 +22,25 @@ class ILogger;  // forward declaration -- we only hold a reference
 //   Ana Ribeiro,8,2026-11-03;2026-11-05,"Great progress"
 class ImportService {
  public:
-  ImportService(IRepository& repo, ILogger& logger) : repo_{repo}, logger_{logger} {}
+  ImportService(IRepository& repo, IClock& clock, ILogger& logger)
+      : repo_{repo}, clock_{clock}, logger_{logger} {}
 
   // One ImportOutcome per data row (header skipped), combining name matching and
   // date validation by precedence: a blocker -> Rejected; else a warning (fuzzy
   // name match, or notes over the length cap) -> Warned; else Accepted.
+  // Reads only -- the dry-run / validation pass.
   [[nodiscard]] std::vector<ImportOutcome> validate(ClassId cls, Period period,
                                                     std::string_view csvText);
 
+  // Same validation, but PERSISTS every Accepted/Warned row (entry header +
+  // attended days) inside one transaction (FR-47). submitted_at comes from the
+  // injected clock. Returns the same per-row report as validate().
+  [[nodiscard]] std::vector<ImportOutcome> import(ClassId cls, Period period,
+                                                  std::string_view csvText);
+
  private:
   IRepository& repo_;
+  IClock& clock_;
   ILogger& logger_;
 };
 

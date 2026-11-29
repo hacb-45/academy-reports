@@ -22,10 +22,10 @@ TEST_CASE("applyMigrations creates the schema and is idempotent (FR-01)", "[db]"
   applyMigrations(c);
   applyMigrations(c);  // second run must be a NO-OP, not "table already exists"
 
-  // The ledger records migration v1 exactly once.
+  // The ledger records each migration exactly once (two applied: v1, v2).
   Statement count{c, "SELECT COUNT(*) FROM schema_migrations;"};
   REQUIRE(count.step());
-  REQUIRE(count.columnInt(0) == 1);
+  REQUIRE(count.columnInt(0) == 2);
 
   // The students table exists and accepts an insert (schema actually applied).
   c.exec("INSERT INTO students(full_name, year_of_study, class_id) VALUES('x', 8, 1);");

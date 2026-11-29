@@ -34,6 +34,22 @@ const std::vector<Migration>& migrations() {
        "  year_of_study INTEGER NOT NULL,"
        "  class_id      INTEGER NOT NULL"
        ");"},
+      {2,
+       // A teacher submission header + its attended days (M5d-2b). Still
+       // denormalized (period as text, no teacher/periods tables yet).
+       "CREATE TABLE teacher_entries ("
+       "  id           INTEGER PRIMARY KEY,"
+       "  student_id   INTEGER NOT NULL,"
+       "  class_id     INTEGER NOT NULL,"
+       "  period       TEXT    NOT NULL,"  // 'YYYY-MM'
+       "  notes        TEXT,"
+       "  submitted_at TEXT    NOT NULL"   // ISO instant from the injected clock
+       ");"
+       "CREATE TABLE attendance_days ("
+       "  entry_id INTEGER NOT NULL REFERENCES teacher_entries(id) ON DELETE CASCADE,"
+       "  day      TEXT    NOT NULL,"  // 'YYYY-MM-DD'
+       "  PRIMARY KEY (entry_id, day)"
+       ");"},
   };
   return kMigrations;
 }

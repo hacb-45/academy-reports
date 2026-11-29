@@ -86,25 +86,59 @@ class InMemoryRepository : public academy::IRepository {
     return roster;
   }
 
+  academy::EntryId insertEntry(academy::StudentId student, academy::ClassId cls,
+                               std::string_view periodLabel, std::string_view notes,
+                               std::string_view submittedAtIso) override {
+    // TODO: assign the next entry id (++lastEntryId_), push an Entry onto
+    //   `entries` with all five fields (std::string{...} the views), return the id.
+    lastEntryId_++;
+    entries.push_back({lastEntryId_, student, cls, std::string{periodLabel}, std::string{notes},
+                       std::string{submittedAtIso}});
+    return lastEntryId_;
+  }
+
+  void addAttendanceDay(academy::EntryId entry, std::chrono::year_month_day day) override {
+    // TODO: push Attendance{entry, day} onto `attendance`.
+    attendance.push_back({entry, day});
+  }
+
   void runInTransaction(const std::function<void()>& work) override {
-    std::vector<FakesRow> snapshotRows = rows_;
-    academy::StudentId snapshotLastId = lastId_;
+    // Snapshot ALL mutable state so a throw rolls back students AND entries/days.
+    const std::vector<FakesRow> snapshotRows = rows_;
+    const academy::StudentId snapshotLastId = lastId_;
+    const std::vector<Entry> snapshotEntries = entries;
+    const std::vector<Attendance> snapshotAttendance = attendance;
+    const academy::EntryId snapshotLastEntryId = lastEntryId_;
     try {
       work();  // the service's per-row loop runs here, on the fake
     } catch (...) {
-      // restore the snapshot
       rows_ = snapshotRows;
       lastId_ = snapshotLastId;
-      throw;  // rethrow the exception to propagate it
+      entries = snapshotEntries;
+      attendance = snapshotAttendance;
+      lastEntryId_ = snapshotLastEntryId;
+      throw;  // rethrow to propagate -- same as db::Transaction's rollback
     }
     // If work() returns normally, we keep the changes (do nothing).
   }
 
+  // Inspectable persistence state, public so tests can assert on it.
+  struct Entry {
+    academy::EntryId id;
+    academy::StudentId student;
+    academy::ClassId cls;
+    std::string period;
+    std::string notes;
+    std::string submittedAt;
+  };
+  struct Attendance {
+    academy::EntryId entry;
+    std::chrono::year_month_day day;
+  };
+  std::vector<Entry> entries;
+  std::vector<Attendance> attendance;
+
  private:
-  // TODO: choose your storage. A small struct + a std::vector is plenty, e.g.
-  //   struct Row { academy::StudentId id; std::string name; int year; academy::ClassId cls; };
-  //   std::vector<Row> rows_;
-  //   academy::StudentId lastId_ = 0;
   struct FakesRow {
     academy::StudentId id;
     std::string name;
@@ -113,6 +147,7 @@ class InMemoryRepository : public academy::IRepository {
   };
   std::vector<FakesRow> rows_;
   academy::StudentId lastId_ = 0;
+  academy::EntryId lastEntryId_ = 0;
 };
 
 }  // namespace academy::testing

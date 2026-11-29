@@ -32,6 +32,10 @@ class SqliteRepository final : public IRepository {
   [[nodiscard]] std::vector<RosterEntry> rosterForClass(ClassId cls) override;
   void runInTransaction(const std::function<void()>& work) override;
 
+  EntryId insertEntry(StudentId student, ClassId cls, std::string_view periodLabel,
+                      std::string_view notes, std::string_view submittedAtIso) override;
+  void addAttendanceDay(EntryId entry, std::chrono::year_month_day day) override;
+
  private:
   db::Connection& conn_;  // borrowed; the caller owns it and the transaction boundary
 };

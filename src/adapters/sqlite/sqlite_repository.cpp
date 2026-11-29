@@ -64,14 +64,6 @@ StudentId SqliteRepository::addStudent(std::string_view name, int year, ClassId 
 }
 
 std::vector<RosterEntry> SqliteRepository::rosterForClass(ClassId cls) {
-  // SQL:
-  //   SELECT id, full_name FROM students WHERE class_id = ? ORDER BY id;
-  // TODO: prepare + bind(1)=cls, then loop:
-  //     std::vector<RosterEntry> roster;
-  //     while (sel.step()) roster.push_back({sel.columnInt(0), sel.columnText(1)});
-  //     return roster;
-  //   (full_name is NOT NULL in the schema, so the throwing columnText is safe
-  //    here -- no SQL NULL to guard against.)
   db::Statement sel{conn_, "SELECT id, full_name FROM students WHERE class_id = ? ORDER BY id;"};
   sel.bind(1, cls);
   std::vector<RosterEntry> roster;
@@ -88,6 +80,37 @@ void SqliteRepository::runInTransaction(const std::function<void()>& work) {
   db::Transaction tx{conn_};
   work();       // the service's per-row loop runs here, on conn_
   tx.commit();  // reached only if work() did NOT throw
+}
+
+EntryId SqliteRepository::insertEntry(StudentId student, ClassId cls, std::string_view periodLabel,
+                                      std::string_view notes, std::string_view submittedAtIso) {
+  db::Statement ins{conn_,
+                    "INSERT INTO teacher_entries(student_id, class_id, period, notes, "
+                    "submitted_at) VALUES(?, ?, ?, ?, ?);"};
+  ins.bind(1, student);
+  ins.bind(2, cls);
+  ins.bind(3, periodLabel);
+  ins.bind(4, notes);
+  ins.bind(5, submittedAtIso);
+  if (!ins.step()) {
+    db::Statement idq{conn_, "SELECT last_insert_rowid();"};
+    if (!idq.step()) {
+      throw std::runtime_error("Unexpected last_insert_rowid() result: step() returned false");
+    }
+    return static_cast<EntryId>(idq.columnInt(0));
+  }
+  throw std::runtime_error("Unexpected INSERT result: step() returned true");
+}
+
+void SqliteRepository::addAttendanceDay(EntryId entry, std::chrono::year_month_day day) {
+  db::Statement ins{conn_, "INSERT INTO attendance_days(entry_id, day) VALUES(?, ?);"};
+  const std::string iso = std::format("{:%F}", std::chrono::sys_days{day});
+  ins.bind(1, entry);
+  ins.bind(2, iso);
+  if (!ins.step()) {
+    return;  // success
+  }
+  throw std::runtime_error("Unexpected INSERT result: step() returned true");
 }
 
 }  // namespace academy

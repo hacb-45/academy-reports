@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <string_view>
@@ -13,6 +14,9 @@ namespace academy {
 // A class = subject x year of study (e.g. Maths-8). A simple id for now.
 // TODO (later): promote to a strong type, like StudentId should also become.
 using ClassId = int;
+
+// A persisted teacher submission (one student's entry for a class in a period).
+using EntryId = int;
 
 // PORT: the storage the services talk to. The services depend on THIS, never on
 // SQLite directly -- so RosterService/ImportService can be exercised against an
@@ -54,11 +58,20 @@ class IRepository {
   // adapter wraps it in a db::Transaction, the in-memory fake snapshots itself.
   virtual void runInTransaction(const std::function<void()>& work) = 0;
 
-  // TODO (later): import-facing operations grow here when ImportService needs
-  //   them, e.g.
-  //     virtual EntryId insertEntry(StudentId, ClassId, PeriodId, ...) = 0;
-  //     virtual void addAttendanceDay(EntryId, std::chrono::year_month_day) = 0;
-  //     virtual bool entryExists(StudentId, ClassId, PeriodId) = 0;  // dup check
+  // --- Import persistence (M5d-2b) -------------------------------------------
+  // Persist one teacher submission header and return its new id. `periodLabel`
+  // is the reporting month as text ("YYYY-MM"); `submittedAtIso` is the import
+  // instant as ISO text -- both formatted by the SERVICE at the boundary, so the
+  // port stays free of chrono/format details. Call inside runInTransaction.
+  virtual EntryId insertEntry(StudentId student, ClassId cls, std::string_view periodLabel,
+                              std::string_view notes, std::string_view submittedAtIso) = 0;
+
+  // Attach one attended day to an entry. The date is a domain type; the adapter
+  // converts it to text at the storage boundary.
+  virtual void addAttendanceDay(EntryId entry, std::chrono::year_month_day day) = 0;
+
+  // TODO (later): bool entryExists(StudentId, ClassId, periodLabel) for the
+  //   cross-file duplicate rule (FR-46) when we get there.
 };
 
 }  // namespace academy
