@@ -15,6 +15,7 @@
 #include "adapters/sqlite/migrations.h"
 #include "adapters/sqlite/sqlite_repository.h"
 #include "domain/period.h"
+#include "domain/teaching_calendar.h"
 #include "ports/clock.h"
 #include "ports/logger.h"
 #include "services/compile_service.h"
@@ -40,6 +41,7 @@ void printUsage(std::ostream& os) {
         "  init                                       create/migrate the database\n"
         "  import-roster <file.csv> --class N         register students for a class\n"
         "  import <file.csv> --class N --period YYYY-MM [--dry-run]\n"
+        "  set-calendar --class N --period YYYY-MM --days D,D,...   register teaching days\n"
         "  compile --period YYYY-MM                    build the HTML report\n"
         "  common options: --data-dir <path>\n";
 }
@@ -111,6 +113,41 @@ void printUsage(std::ostream& os) {
     throw UsageError("--period must be YYYY-MM");
   }
   return Period{std::chrono::year{y}, std::chrono::month{static_cast<unsigned>(m)}};
+}
+
+// Parse a user-supplied 'YYYY-MM-DD'. Defensive (untrusted input): a bad FORMAT
+// is a UsageError; a bad DATE value (e.g. 2026-11-31) is left for
+// TeachingCalendar::addDay to reject, so we build the (possibly !ok()) date here.
+[[maybe_unused]] std::chrono::year_month_day parseDay(std::string_view s) {
+  if (s.size() != 10 || s[4] != '-' || s[7] != '-') {
+    throw UsageError("--days entries must be YYYY-MM-DD: got '" + std::string{s} + "'");
+  }
+  int y = 0;
+  int m = 0;
+  int d = 0;
+  const auto ry = std::from_chars(s.data(), s.data() + 4, y);
+  const auto rm = std::from_chars(s.data() + 5, s.data() + 7, m);
+  const auto rd = std::from_chars(s.data() + 8, s.data() + 10, d);
+  if (ry.ec != std::errc{} || rm.ec != std::errc{} || rd.ec != std::errc{}) {
+    throw UsageError("--days entries must be YYYY-MM-DD: got '" + std::string{s} + "'");
+  }
+  return std::chrono::year_month_day{std::chrono::year{y},
+                                     std::chrono::month{static_cast<unsigned>(m)},
+                                     std::chrono::day{static_cast<unsigned>(d)}};
+}
+
+[[maybe_unused]] std::string_view addDayReason(AddDayResult r) {
+  switch (r) {
+    case AddDayResult::Added:
+      return "added";
+    case AddDayResult::InvalidDate:
+      return "not a real calendar date";
+    case AddDayResult::OutsideMonth:
+      return "outside the period's month";
+    case AddDayResult::Duplicate:
+      return "duplicate";
+  }
+  return "?";
 }
 
 [[maybe_unused]] fs::path resolveDataDir(std::span<const std::string_view> args) {
@@ -240,6 +277,44 @@ int cmdImport(std::span<const std::string_view> args) {
   return anyRejected(outcomes) ? 1 : 0;
 }
 
+int cmdSetCalendar(std::span<const std::string_view> args) {
+  const ClassId cls = requireClass(args);
+  const std::string_view periodArg = requireOption(args, "--period");
+  const Period period = parsePeriod(periodArg);
+  const std::string_view daysArg = requireOption(args, "--days");
+
+  // Parse + validate each day through TeachingCalendar (reuses FR-21 rules:
+  // invalid date / outside month / duplicate), then persist the whole set.
+  TeachingCalendar calendar{period};
+  std::size_t start = 0;
+  while (start <= daysArg.size()) {
+    const std::size_t comma = daysArg.find(',', start);
+    const std::size_t end = (comma == std::string_view::npos) ? daysArg.size() : comma;
+    const std::string_view token = daysArg.substr(start, end - start);
+    if (!token.empty()) {
+      const AddDayResult r = calendar.addDay(parseDay(token));
+      if (r != AddDayResult::Added) {
+        throw UsageError("bad teaching day '" + std::string{token} +
+                         "': " + std::string{addDayReason(r)});
+      }
+    }
+    if (comma == std::string_view::npos) {
+      break;
+    }
+    start = comma + 1;
+  }
+
+  const fs::path dir = resolveDataDir(args);
+  db::Connection conn{dir / "academy.db"};
+  SqliteRepository repo{conn};
+  // Atomic replace (FR-20): the service seam -- wrap the clear+insert in one tx.
+  repo.runInTransaction([&] { repo.setTeachingDays(cls, periodArg, calendar.days()); });
+
+  std::cout << "set " << calendar.count() << " teaching days for class " << cls << " in "
+            << periodArg << "\n";
+  return 0;
+}
+
 int cmdCompile(std::span<const std::string_view> args) {
   const std::string_view periodArg = requireOption(args, "--period");
   const Period period = parsePeriod(periodArg);  // throws UsageError (exit 3) on a bad format
@@ -294,6 +369,9 @@ int runCli(std::span<const std::string_view> args) {
     }
     if (command == "import") {
       return cmdImport(rest);
+    }
+    if (command == "set-calendar") {
+      return cmdSetCalendar(rest);
     }
     if (command == "compile") {
       return cmdCompile(rest);

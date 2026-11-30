@@ -1,0 +1,242 @@
+# Academy Reports — CLI Operator Guide
+
+A step-by-step manual for running the monthly reporting cycle from the command
+line. No programming needed — just a terminal.
+
+---
+
+## 0. One-time setup
+
+### Get the `academy` program
+
+On a developer machine the binary is built with:
+
+```bash
+cmake --preset linux-debug
+cmake --build --preset linux-debug -j
+```
+
+The program is then at `build/linux-debug/bin/academy`. For convenience, either
+add that folder to your `PATH` or copy the binary somewhere handy. In the
+examples below `academy` means that program.
+
+Check it runs:
+
+```bash
+academy --help        # prints the command list, exits 0
+academy --version     # prints the version
+```
+
+### The data directory
+
+All state (the database and the compiled reports) lives in **one data
+directory**. Pick a location and pass it to every command with `--data-dir`:
+
+```bash
+--data-dir /path/to/academy-data
+```
+
+If you omit `--data-dir`, the default is `~/.local/share/academy-reports/`.
+In the examples below we use `./academy-data` to keep everything in one place.
+
+> **Tip:** use the *same* `--data-dir` for every command in a cycle — that's
+> the folder that holds `academy.db`.
+
+### Exit codes (useful in scripts)
+
+| Code | Meaning |
+|------|---------|
+| `0`  | success |
+| `1`  | validation failure (some rows rejected, or compile refused) |
+| `2`  | runtime error (e.g. a file could not be opened) |
+| `3`  | usage error (bad command or missing/invalid option) |
+
+Check the last command's code with `echo $?`.
+
+---
+
+## The monthly cycle at a glance
+
+```
+1. init            create the database (once per data dir)
+2. import-roster   register the students of each class
+3. set-calendar    record the days each class actually met
+4. import          load the teachers' filled-in CSVs
+5. compile         produce the HTML report
+```
+
+Steps 2–5 repeat each month (step 1 only on a fresh data directory).
+
+---
+
+## 1. `init` — create the database
+
+Run once for a new data directory. Safe to re-run (it does nothing if already
+initialized).
+
+```bash
+academy init --data-dir ./academy-data
+```
+
+Creates `./academy-data/academy.db`.
+
+---
+
+## 2. `import-roster` — register students
+
+Each class's students come from a CSV with a header row and one student per line:
+
+```csv
+name,year_of_study
+Ana Ribeiro,8
+Miguel Costa,8
+```
+
+Import it, naming the class with `--class` (a number that identifies the class,
+e.g. `1` for Maths-8):
+
+```bash
+academy import-roster roster.csv --class 1 --data-dir ./academy-data
+```
+
+Output is a summary line, e.g. `accepted=2 warned=0 rejected=0`.
+
+- A **duplicate** `name + year` in the same class is **rejected** (and the
+  command exits `1`) — rename to disambiguate, e.g. `Miguel Costa (2)`.
+- A **bad year** (not a whole number 1–12) is rejected with its row number.
+
+Repeat for each class, changing the file and `--class`.
+
+---
+
+## 3. `set-calendar` — record teaching days
+
+For each class, tell the system which days it actually met that month. These are
+what absences are measured against. Dates are ISO (`YYYY-MM-DD`),
+**comma-separated**:
+
+```bash
+academy set-calendar --class 1 --period 2026-11 \
+  --days 2026-11-03,2026-11-05,2026-11-12 --data-dir ./academy-data
+```
+
+Output: `set 3 teaching days for class 1 in 2026-11`.
+
+- Setting the calendar again for the same class and period **replaces** the
+  whole set (it does not add to it).
+- An impossible date (`2026-11-31`), a date outside the month, or a duplicate is
+  a usage error (exit `3`) naming the offending day.
+
+> **Important:** a class that has submissions but **no** calendar cannot be
+> compiled — step 5 will refuse. Always set the calendar before compiling.
+
+---
+
+## 4. `import` — load teacher submissions
+
+Teachers return a CSV per class. Columns:
+
+```csv
+student_name,year_of_study,attended_days,notes
+Ana Ribeiro,8,2026-11-03;2026-11-05,"Strong month"
+Miguel Costa,8,2026-11-03,"Missed one session"
+```
+
+- `attended_days` is a **semicolon-separated** list of ISO dates (semicolons so
+  the list survives Excel).
+- `notes` is free text; quote it if it contains commas.
+
+Import it for the period:
+
+```bash
+academy import maths8.csv --class 1 --period 2026-11 --data-dir ./academy-data
+```
+
+What happens to each row (shown in the summary + logged warnings):
+
+- **accepted** — name matched, dates valid → stored.
+- **warning** — stored, but flagged: a fuzzy name match, over-long notes, or an
+  attended day that isn't a registered teaching day ("off-calendar"). The whole
+  file still succeeds (exit `0`).
+- **rejected** — a blocker: unknown name, an invalid or out-of-month date, or a
+  duplicate day. The command exits `1` and the file is **not** stored (all or
+  nothing). Fix the CSV and re-run.
+
+### Preview without saving: `--dry-run`
+
+To validate a file and see the verdicts **without writing anything**:
+
+```bash
+academy import maths8.csv --class 1 --period 2026-11 --dry-run --data-dir ./academy-data
+```
+
+Use this to check a teacher's file before committing it.
+
+---
+
+## 5. `compile` — build the report
+
+Once rosters, calendars, and submissions are in, build the HTML report:
+
+```bash
+academy compile --period 2026-11 --data-dir ./academy-data
+```
+
+- On success it writes `./academy-data/reports/2026-11/report.html` and prints
+  the path (exit `0`). Open that file in a browser to view or print it.
+- If a class has submissions but no teaching calendar, compile **refuses**
+  (exit `1`) and names the class — go back to step 3 (`set-calendar`) and retry.
+
+The report contains, per student per class: a month-grid attendance calendar
+(attended / absent / no-class / off-calendar), an attended-vs-expected count,
+the teacher's notes, and a coverage summary per class.
+
+---
+
+## A complete worked example
+
+```bash
+D=./academy-data
+
+academy init --data-dir $D
+
+# roster.csv:  name,year_of_study / Ana Ribeiro,8 / Miguel Costa,8
+academy import-roster roster.csv --class 1 --data-dir $D
+
+academy set-calendar --class 1 --period 2026-11 \
+  --days 2026-11-03,2026-11-05,2026-11-12 --data-dir $D
+
+# maths8.csv:  the teacher's filled-in submission
+academy import maths8.csv --class 1 --period 2026-11 --data-dir $D
+
+academy compile --period 2026-11 --data-dir $D
+# -> compiled ./academy-data/reports/2026-11/report.html
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---------|-------------|
+| `compile` exits `1`, "class N has entries but no teaching calendar" | Run `set-calendar` for that class and period, then compile again. |
+| `import` exits `1` with "rejected" rows | A blocker (unknown name / bad date / duplicate). Read the listed reasons, fix the CSV, re-run. Nothing was stored. |
+| "cannot open file" (exit `2`) | The CSV path is wrong. Check the path you passed. |
+| "usage error" (exit `3`) | A missing or malformed option (e.g. `--period` not `YYYY-MM`, a bad day in `--days`, or `--class` not a number). |
+| A day shows as **off-calendar** in the report | The teacher marked a day that isn't in the class's calendar. Either add it with `set-calendar` (then re-import is not needed; just re-`compile`) or confirm it was a mistake. |
+| Accented names look wrong | Ensure the CSV is saved as UTF-8. |
+
+---
+
+## Command reference
+
+| Command | Required options | Purpose |
+|---------|------------------|---------|
+| `init` | — | create / migrate the database |
+| `import-roster <file.csv>` | `--class N` | register students for a class |
+| `set-calendar` | `--class N --period YYYY-MM --days D,D,…` | record teaching days (replaces) |
+| `import <file.csv>` | `--class N --period YYYY-MM` `[--dry-run]` | load a teacher submission |
+| `compile` | `--period YYYY-MM` | build the HTML report |
+
+Every command also accepts `--data-dir <path>`. `academy --help` lists them;
+`academy --version` prints the version.

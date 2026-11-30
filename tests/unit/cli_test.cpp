@@ -155,3 +155,32 @@ TEST_CASE("compile refuses a class with entries but no calendar (exit 1, FR-56)"
   // entries exist, but no teaching calendar was registered -> compile refuses
   REQUIRE(run({"compile", "--period", "2026-11", "--data-dir", d}) == 1);
 }
+
+TEST_CASE("set-calendar then compile completes the full cycle (exit 0)", "[cli]") {
+  const fs::path dir = freshDir("full_cycle");
+  const std::string d = dir.string();
+  const fs::path roster = dir / "roster.csv";
+  const fs::path sub = dir / "sub.csv";
+  const std::string rosterFile = roster.string();
+  const std::string subFile = sub.string();
+  writeFile(roster, "name,year_of_study\r\nAna Ribeiro,8\r\n");
+  writeFile(sub, "student_name,year_of_study,attended_days,notes\r\n"
+                 "Ana Ribeiro,8,2026-11-03;2026-11-05,ok\r\n");
+
+  REQUIRE(run({"init", "--data-dir", d}) == 0);
+  REQUIRE(run({"import-roster", rosterFile, "--class", "1", "--data-dir", d}) == 0);
+  REQUIRE(run({"import", subFile, "--class", "1", "--period", "2026-11", "--data-dir", d}) == 0);
+  REQUIRE(run({"set-calendar", "--class", "1", "--period", "2026-11", "--days",
+               "2026-11-03,2026-11-05,2026-11-12", "--data-dir", d}) == 0);
+  REQUIRE(run({"compile", "--period", "2026-11", "--data-dir", d}) == 0);
+  REQUIRE(fs::exists(dir / "reports" / "2026-11" / "report.html"));
+}
+
+TEST_CASE("set-calendar rejects an invalid day (exit 3)", "[cli]") {
+  const fs::path dir = freshDir("badcal");
+  const std::string d = dir.string();
+  REQUIRE(run({"init", "--data-dir", d}) == 0);
+  // 2026-11-31 is not a real date -> TeachingCalendar refuses -> usage error
+  REQUIRE(run({"set-calendar", "--class", "1", "--period", "2026-11", "--days", "2026-11-31",
+               "--data-dir", d}) == 3);
+}
