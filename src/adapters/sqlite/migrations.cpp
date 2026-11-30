@@ -50,6 +50,15 @@ const std::vector<Migration>& migrations() {
        "  day      TEXT    NOT NULL,"  // 'YYYY-MM-DD'
        "  PRIMARY KEY (entry_id, day)"
        ");"},
+      {3,
+       // The teaching calendar: days a class met, per period (M6c). The report
+       // uses it to tell Absent (a teaching day missed) from No-class.
+       "CREATE TABLE teaching_days ("
+       "  class_id INTEGER NOT NULL,"
+       "  period   TEXT    NOT NULL,"  // 'YYYY-MM'
+       "  day      TEXT    NOT NULL,"  // 'YYYY-MM-DD'
+       "  PRIMARY KEY (class_id, period, day)"
+       ");"},
   };
   return kMigrations;
 }

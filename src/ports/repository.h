@@ -3,6 +3,8 @@
 #include <chrono>
 #include <functional>
 #include <optional>
+#include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -72,6 +74,34 @@ class IRepository {
 
   // TODO (later): bool entryExists(StudentId, ClassId, periodLabel) for the
   //   cross-file duplicate rule (FR-46) when we get there.
+
+  // --- Teaching calendar persistence (M6c) -----------------------------------
+  // REPLACE the whole set of teaching days for (class, period) (FR-20): the old
+  // set is cleared and `days` becomes the new one. Call inside runInTransaction
+  // so the clear+insert is atomic.
+  virtual void setTeachingDays(ClassId cls, std::string_view periodLabel,
+                               const std::set<std::chrono::year_month_day>& days) = 0;
+
+  // The teaching days registered for (class, period); empty if none.
+  [[nodiscard]] virtual std::set<std::chrono::year_month_day> teachingDaysFor(
+      ClassId cls, std::string_view periodLabel) = 0;
+
+  // A persisted entry joined with its student and attendance -- the read model
+  // the report is built from.
+  struct CompiledEntry {
+    EntryId id = 0;
+    StudentId student = 0;
+    std::string studentName;
+    int year = 0;
+    ClassId cls = 0;
+    std::string notes;
+    std::set<std::chrono::year_month_day> attended;
+  };
+
+  // Every entry submitted for a period, each with the student's name/year and
+  // the set of attended days (joins teacher_entries + students + attendance_days).
+  [[nodiscard]] virtual std::vector<CompiledEntry> entriesForPeriod(
+      std::string_view periodLabel) = 0;
 };
 
 }  // namespace academy

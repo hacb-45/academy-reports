@@ -22,10 +22,10 @@ TEST_CASE("applyMigrations creates the schema and is idempotent (FR-01)", "[db]"
   applyMigrations(c);
   applyMigrations(c);  // second run must be a NO-OP, not "table already exists"
 
-  // The ledger records each migration exactly once (two applied: v1, v2).
+  // The ledger records each migration exactly once (v1, v2, v3).
   Statement count{c, "SELECT COUNT(*) FROM schema_migrations;"};
   REQUIRE(count.step());
-  REQUIRE(count.columnInt(0) == 2);
+  REQUIRE(count.columnInt(0) == 3);
 
   // The students table exists and accepts an insert (schema actually applied).
   c.exec("INSERT INTO students(full_name, year_of_study, class_id) VALUES('x', 8, 1);");
@@ -72,6 +72,61 @@ TEST_CASE("rosterForClass returns only that class", "[db]") {
 
   const auto roster = repo.rosterForClass(maths8);
   REQUIRE(roster.size() == 2);
+}
+
+TEST_CASE("teaching days round-trip and replace atomically (FR-20)", "[db]") {
+  Connection c{":memory:"};
+  applyMigrations(c);
+  SqliteRepository repo{c};
+  academy::IRepository& port = repo;
+  const academy::ClassId maths8 = 1;
+
+  const auto ymd = [](int y, unsigned m, unsigned d) {
+    return std::chrono::year_month_day{std::chrono::year{y}, std::chrono::month{m},
+                                       std::chrono::day{d}};
+  };
+
+  port.setTeachingDays(maths8, "2026-11", {ymd(2026, 11, 3), ymd(2026, 11, 5)});
+  REQUIRE(port.teachingDaysFor(maths8, "2026-11") ==
+          std::set<std::chrono::year_month_day>{ymd(2026, 11, 3), ymd(2026, 11, 5)});
+
+  // Replace (not append): the old set is gone.
+  port.setTeachingDays(maths8, "2026-11", {ymd(2026, 11, 10)});
+  REQUIRE(port.teachingDaysFor(maths8, "2026-11") ==
+          std::set<std::chrono::year_month_day>{ymd(2026, 11, 10)});
+
+  // Isolation: a different period / class is untouched and empty.
+  REQUIRE(port.teachingDaysFor(maths8, "2026-12").empty());
+  REQUIRE(port.teachingDaysFor(2, "2026-11").empty());
+}
+
+TEST_CASE("entriesForPeriod joins entry + student + attendance (read model)", "[db]") {
+  Connection c{":memory:"};
+  applyMigrations(c);
+  SqliteRepository repo{c};
+  const academy::ClassId maths8 = 1;
+
+  const auto ymd = [](int y, unsigned m, unsigned d) {
+    return std::chrono::year_month_day{std::chrono::year{y}, std::chrono::month{m},
+                                       std::chrono::day{d}};
+  };
+
+  const auto s = repo.addStudent("Ana Ribeiro", 8, maths8);
+  const auto e = repo.insertEntry(s, maths8, "2026-11", "Great progress", "2026-11-28T09:00:00Z");
+  repo.addAttendanceDay(e, ymd(2026, 11, 3));
+  repo.addAttendanceDay(e, ymd(2026, 11, 5));
+
+  const auto rows = repo.entriesForPeriod("2026-11");
+  REQUIRE(rows.size() == 1);
+  REQUIRE(rows[0].student == s);
+  REQUIRE(rows[0].studentName == "Ana Ribeiro");
+  REQUIRE(rows[0].year == 8);
+  REQUIRE(rows[0].cls == maths8);
+  REQUIRE(rows[0].notes == "Great progress");
+  REQUIRE(rows[0].attended ==
+          std::set<std::chrono::year_month_day>{ymd(2026, 11, 3), ymd(2026, 11, 5)});
+
+  REQUIRE(repo.entriesForPeriod("2026-12").empty());
 }
 
 TEST_CASE("repository writes obey the caller's transaction (the seam)", "[db]") {

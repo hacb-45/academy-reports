@@ -7,6 +7,7 @@
 #include <chrono>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -102,6 +103,56 @@ class InMemoryRepository : public academy::IRepository {
     attendance.push_back({entry, day});
   }
 
+  // Teaching-day storage (provided scaffolding; mirrors SqliteRepository).
+  void setTeachingDays(academy::ClassId cls, std::string_view periodLabel,
+                       const std::set<std::chrono::year_month_day>& days) override {
+    std::erase_if(teaching_,
+                  [&](const TeachingDay& t) { return t.cls == cls && t.period == periodLabel; });
+    for (const auto& d : days) {
+      teaching_.push_back({cls, std::string{periodLabel}, d});
+    }
+  }
+
+  std::set<std::chrono::year_month_day> teachingDaysFor(academy::ClassId cls,
+                                                        std::string_view periodLabel) override {
+    std::set<std::chrono::year_month_day> result;
+    for (const auto& t : teaching_) {
+      if (t.cls == cls && t.period == periodLabel) {
+        result.insert(t.day);
+      }
+    }
+    return result;
+  }
+
+  // Synthesize the read model from the stored entries/attendance/students.
+  std::vector<academy::IRepository::CompiledEntry> entriesForPeriod(
+      std::string_view periodLabel) override {
+    std::vector<academy::IRepository::CompiledEntry> out;
+    for (const auto& e : entries) {
+      if (e.period != periodLabel) {
+        continue;
+      }
+      academy::IRepository::CompiledEntry ce;
+      ce.id = e.id;
+      ce.student = e.student;
+      ce.cls = e.cls;
+      ce.notes = e.notes;
+      for (const auto& r : rows_) {
+        if (r.id == e.student) {
+          ce.studentName = r.name;
+          ce.year = r.year;
+        }
+      }
+      for (const auto& a : attendance) {
+        if (a.entry == e.id) {
+          ce.attended.insert(a.day);
+        }
+      }
+      out.push_back(std::move(ce));
+    }
+    return out;
+  }
+
   void runInTransaction(const std::function<void()>& work) override {
     // Snapshot ALL mutable state so a throw rolls back students AND entries/days.
     const std::vector<FakesRow> snapshotRows = rows_;
@@ -109,6 +160,7 @@ class InMemoryRepository : public academy::IRepository {
     const std::vector<Entry> snapshotEntries = entries;
     const std::vector<Attendance> snapshotAttendance = attendance;
     const academy::EntryId snapshotLastEntryId = lastEntryId_;
+    const std::vector<TeachingDay> snapshotTeaching = teaching_;
     try {
       work();  // the service's per-row loop runs here, on the fake
     } catch (...) {
@@ -117,6 +169,7 @@ class InMemoryRepository : public academy::IRepository {
       entries = snapshotEntries;
       attendance = snapshotAttendance;
       lastEntryId_ = snapshotLastEntryId;
+      teaching_ = snapshotTeaching;
       throw;  // rethrow to propagate -- same as db::Transaction's rollback
     }
     // If work() returns normally, we keep the changes (do nothing).
@@ -148,6 +201,13 @@ class InMemoryRepository : public academy::IRepository {
   std::vector<FakesRow> rows_;
   academy::StudentId lastId_ = 0;
   academy::EntryId lastEntryId_ = 0;
+
+  struct TeachingDay {
+    academy::ClassId cls;
+    std::string period;
+    std::chrono::year_month_day day;
+  };
+  std::vector<TeachingDay> teaching_;
 };
 
 }  // namespace academy::testing
