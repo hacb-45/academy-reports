@@ -38,6 +38,7 @@ add_library(academy_core
   src/ports/logger.cpp
   src/services/roster_service.cpp
   src/services/import_service.cpp
+  src/services/compile_service.cpp
   src/cli/cli.cpp
   src/render/month_grid.cpp
   src/render/html.cpp
@@ -87,6 +88,7 @@ add_executable(academy_tests
   tests/unit/sqlite_repository_test.cpp
   tests/unit/roster_service_test.cpp
   tests/unit/import_service_test.cpp
+  tests/unit/compile_service_test.cpp
   tests/unit/cli_test.cpp
   tests/unit/month_grid_test.cpp
   tests/unit/html_test.cpp
