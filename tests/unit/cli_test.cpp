@@ -129,3 +129,29 @@ TEST_CASE("import persists entries (exit 0); --dry-run does not", "[cli]") {
   REQUIRE(countRows(dir / "academy.db", "teacher_entries") == 1);
   REQUIRE(countRows(dir / "academy.db", "attendance_days") == 2);
 }
+
+TEST_CASE("compile without --period is a usage error (exit 3)", "[cli]") {
+  const fs::path dir = freshDir("compile_usage");
+  const std::string d = dir.string();
+  REQUIRE(run({"init", "--data-dir", d}) == 0);
+  REQUIRE(run({"compile", "--data-dir", d}) == 3);
+}
+
+TEST_CASE("compile refuses a class with entries but no calendar (exit 1, FR-56)", "[cli]") {
+  const fs::path dir = freshDir("compile_nocal");
+  const std::string d = dir.string();
+  const fs::path roster = dir / "roster.csv";
+  const fs::path sub = dir / "sub.csv";
+  const std::string rosterFile = roster.string();
+  const std::string subFile = sub.string();
+  writeFile(roster, "name,year_of_study\r\nAna Ribeiro,8\r\n");
+  writeFile(sub, "student_name,year_of_study,attended_days,notes\r\n"
+                 "Ana Ribeiro,8,2026-11-03,ok\r\n");
+
+  REQUIRE(run({"init", "--data-dir", d}) == 0);
+  REQUIRE(run({"import-roster", rosterFile, "--class", "1", "--data-dir", d}) == 0);
+  REQUIRE(run({"import", subFile, "--class", "1", "--period", "2026-11", "--data-dir", d}) == 0);
+
+  // entries exist, but no teaching calendar was registered -> compile refuses
+  REQUIRE(run({"compile", "--period", "2026-11", "--data-dir", d}) == 1);
+}

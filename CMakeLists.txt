@@ -89,6 +89,7 @@ add_executable(academy_tests
   tests/unit/roster_service_test.cpp
   tests/unit/import_service_test.cpp
   tests/unit/compile_service_test.cpp
+  tests/unit/compile_golden_test.cpp
   tests/unit/cli_test.cpp
   tests/unit/month_grid_test.cpp
   tests/unit/html_test.cpp
@@ -99,6 +100,8 @@ target_link_libraries(academy_tests PRIVATE
 
 # Tests include shared doubles as "support/fakes.h" -- put tests/ on the path.
 target_include_directories(academy_tests PRIVATE tests)
+# The golden-file test needs the source-tree path to find tests/golden/.
+target_compile_definitions(academy_tests PRIVATE ACADEMY_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)

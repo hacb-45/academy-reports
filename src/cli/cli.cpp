@@ -17,6 +17,7 @@
 #include "domain/period.h"
 #include "ports/clock.h"
 #include "ports/logger.h"
+#include "services/compile_service.h"
 #include "services/import_service.h"
 #include "services/roster_service.h"
 #include "util/version.h"
@@ -39,6 +40,7 @@ void printUsage(std::ostream& os) {
         "  init                                       create/migrate the database\n"
         "  import-roster <file.csv> --class N         register students for a class\n"
         "  import <file.csv> --class N --period YYYY-MM [--dry-run]\n"
+        "  compile --period YYYY-MM                    build the HTML report\n"
         "  common options: --data-dir <path>\n";
 }
 
@@ -238,6 +240,32 @@ int cmdImport(std::span<const std::string_view> args) {
   return anyRejected(outcomes) ? 1 : 0;
 }
 
+int cmdCompile(std::span<const std::string_view> args) {
+  const std::string_view periodArg = requireOption(args, "--period");
+  const Period period = parsePeriod(periodArg);  // throws UsageError (exit 3) on a bad format
+  const fs::path dir = resolveDataDir(args);
+
+  db::Connection conn{dir / "academy.db"};
+  SqliteRepository repo{conn};
+  CompileService svc{repo};
+  const CompileResult result = svc.compile(period);
+
+  if (!result.ok()) {  // FR-56 and other blocking problems
+    for (const auto& e : result.errors) {
+      std::cerr << "error: " << e << "\n";
+    }
+    return 1;  // compile failure
+  }
+
+  // Archive under <data-dir>/reports/<YYYY-MM>/report.html (FR-58).
+  const fs::path outDir = dir / "reports" / std::string{periodArg};
+  fs::create_directories(outDir);
+  const fs::path outFile = outDir / "report.html";
+  std::ofstream(outFile, std::ios::binary) << result.html;
+  std::cout << "compiled " << outFile.string() << "\n";
+  return 0;
+}
+
 }  // namespace
 
 int runCli(std::span<const std::string_view> args) {
@@ -266,6 +294,9 @@ int runCli(std::span<const std::string_view> args) {
     }
     if (command == "import") {
       return cmdImport(rest);
+    }
+    if (command == "compile") {
+      return cmdCompile(rest);
     }
     std::cerr << "unknown command: " << command << "\n";
     printUsage(std::cerr);
