@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [ "**" ]
+    tags: [ "v*" ]
+  pull_request:
+
+jobs:
+  # Development gates: build + tests + sanitizer on Linux (the primary dev/CI OS).
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+      - name: Configure + build (debug)
+        run: |
+          cmake --preset linux-debug
+          cmake --build --preset linux-debug -j
+      - name: Test (debug)
+        run: ctest --preset linux-debug --output-on-failure
+      - name: Sanitizer (ASan + UBSan)
+        run: |
+          cmake --preset linux-sanitize
+          cmake --build --preset linux-sanitize -j
+          ctest --preset linux-sanitize --output-on-failure
+
+  # The deliverable: the Windows portable zip (MSVC). Also the Windows-build gate.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure + build (release, MSVC)
+        run: |
+          cmake --preset windows-release
+          cmake --build --preset windows-release --config Release -j
+      - name: Test
+        run: ctest --preset windows-release --output-on-failure
+      - name: Package (CPack -> portable zip)
+        working-directory: build/windows-release
+        run: cpack -C Release
+      - name: Upload the package as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: academy-reports-windows
+          path: build/windows-release/academy-reports-*-Windows.zip
+          if-no-files-found: error
+      # On a version tag (v1.2.3), also attach the zip to a GitHub Release.
+      - name: Attach to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/windows-release/academy-reports-*-Windows.zip

@@ -1,0 +1,34 @@
+Academy Reports — Quickstart
+============================
+
+This is a portable package: there is nothing to install. The program is a
+single executable in the bin\ folder.
+
+Windows
+-------
+1. Unzip this folder anywhere (e.g. your Desktop).
+2. Open a Command Prompt (press Start, type "cmd", Enter).
+3. Change into this folder, for example:
+       cd %USERPROFILE%\Desktop\academy-reports-<version>-Windows
+4. Run the program:
+       bin\academy.exe --help
+   You should see the list of commands.
+
+Your data (the database and the reports) is kept separately from the program.
+Choose a folder and pass it to every command with --data-dir, for example:
+       bin\academy.exe init --data-dir "%USERPROFILE%\AcademyData"
+
+Then follow GUIDE.md for the monthly cycle:
+  init -> import-roster -> set-calendar -> import -> compile
+
+The compiled report is written to:
+       <your data folder>\reports\<YYYY-MM>\report.html
+Open it in Chrome or Edge to view or print.
+
+Linux / macOS
+-------------
+Same, using forward slashes and ./bin/academy:
+       ./bin/academy --help
+       ./bin/academy init --data-dir ~/AcademyData
+
+Full command reference and examples: see GUIDE.md in this folder.

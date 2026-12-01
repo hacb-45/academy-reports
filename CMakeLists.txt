@@ -26,6 +26,7 @@ endif()
 
 # --- cpp-httplib (embedded localhost HTTP server, header-only, pinned) -------
 include(FetchContent)
+set(HTTPLIB_INSTALL OFF CACHE BOOL "" FORCE)  # don't ship httplib's headers/cmake in our package
 FetchContent_Declare(httplib
   GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
   GIT_TAG        v0.15.3
@@ -79,6 +80,24 @@ endif()
 # --- The application ---------------------------------------------------------
 add_executable(academy src/main.cpp)
 target_link_libraries(academy PRIVATE academy_core academy_warnings)
+
+# --- Packaging (CPack): a self-contained "unzip and run" archive -------------
+# `cpack` after a release build produces academy-reports-<ver>-<OS>.(zip|tar.gz)
+# containing bin/academy[.exe] + the operator guide + a quickstart. The Windows
+# .exe itself is produced by the CI windows-release job (no cross-compiler here).
+install(TARGETS academy RUNTIME DESTINATION bin)
+install(FILES Docs/CLI_GUIDE.md DESTINATION . RENAME GUIDE.md)
+install(FILES packaging/QUICKSTART.txt DESTINATION .)
+set(CPACK_PACKAGE_NAME "academy-reports")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Academy Monthly Report System")
+set(CPACK_PACKAGE_FILE_NAME "academy-reports-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
+if(WIN32)
+  set(CPACK_GENERATOR "ZIP")
+else()
+  set(CPACK_GENERATOR "TGZ;ZIP")
+endif()
+include(CPack)
 
 # --- Tests (Catch2 v3, pinned tag) -------------------------------------------
 include(FetchContent)
