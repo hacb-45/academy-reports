@@ -71,3 +71,35 @@ TEST_CASE("GET /api/report/YYYY-MM returns the HTML report", "[http]") {
   REQUIRE(res->status == 200);
   REQUIRE(res->body.find("<!DOCTYPE html>") != std::string::npos);
 }
+
+TEST_CASE("GET / serves the dashboard page", "[http]") {
+  RunningServer s;
+  httplib::Client client{"127.0.0.1", s.port};
+
+  const auto res = client.Get("/");
+  REQUIRE(res);
+  REQUIRE(res->status == 200);
+  REQUIRE(res->body.find("Academy Reports") != std::string::npos);
+}
+
+TEST_CASE("the full monthly cycle runs over HTTP", "[http]") {
+  RunningServer s;
+  httplib::Client client{"127.0.0.1", s.port};
+
+  REQUIRE(client.Post("/api/roster?class=1", "name,year_of_study\r\nAna Ribeiro,8\r\n", "text/csv")
+              ->status == 200);
+  REQUIRE(client.Post("/api/calendar?class=1&period=2026-11", "2026-11-03,2026-11-05", "text/plain")
+              ->status == 200);
+
+  const auto sub = client.Post(
+      "/api/submission?class=1&period=2026-11",
+      "student_name,year_of_study,attended_days,notes\r\nAna Ribeiro,8,2026-11-03;2026-11-05,Good\r\n",
+      "text/csv");
+  REQUIRE(sub);
+  REQUIRE(sub->status == 200);
+
+  const auto report = client.Get("/api/report/2026-11");
+  REQUIRE(report);
+  REQUIRE(report->status == 200);
+  REQUIRE(report->body.find("Ana Ribeiro") != std::string::npos);  // the student is in the report
+}

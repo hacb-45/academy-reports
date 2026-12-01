@@ -2,15 +2,67 @@
 
 #include <charconv>
 #include <chrono>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
 #include "app/synchronized_app.h"
 #include "domain/period.h"
+#include "domain/teaching_calendar.h"
 #include "services/compile_service.h"
 #include "validation/import_outcome.h"
 
 namespace academy::gui {
+
+namespace {
+
+// Parse a ?class=N value. nullopt on anything that isn't a whole integer.
+std::optional<ClassId> parseClassParam(std::string_view s) {
+  int value = 0;
+  const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), value);
+  if (ec != std::errc{} || ptr != s.data() + s.size()) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+// Parse a "YYYY-MM-DD" value into a date. Shape-checked; the value may still be
+// an impossible date (e.g. 2026-11-31) -- TeachingCalendar::addDay rejects those.
+std::optional<std::chrono::year_month_day> parseDayParam(std::string_view s) {
+  if (s.size() != 10 || s[4] != '-' || s[7] != '-') {
+    return std::nullopt;
+  }
+  int year = 0;
+  int month = 0;
+  int dayNum = 0;
+  const auto ry = std::from_chars(s.data(), s.data() + 4, year);
+  const auto rm = std::from_chars(s.data() + 5, s.data() + 7, month);
+  const auto rd = std::from_chars(s.data() + 8, s.data() + 10, dayNum);
+  if (ry.ec != std::errc{} || rm.ec != std::errc{} || rd.ec != std::errc{}) {
+    return std::nullopt;
+  }
+  return std::chrono::year_month_day{std::chrono::year{year},
+                                     std::chrono::month{static_cast<unsigned>(month)},
+                                     std::chrono::day{static_cast<unsigned>(dayNum)}};
+}
+
+// Parse a "YYYY-MM" query/path value into a Period. nullopt (not an exception)
+// on a malformed value, so a route can turn it into a 400 rather than a 500.
+std::optional<Period> parsePeriodParam(std::string_view s) {
+  if (s.size() != 7 || s[4] != '-') {
+    return std::nullopt;
+  }
+  int year = 0;
+  int month = 0;
+  const auto ry = std::from_chars(s.data(), s.data() + 4, year);
+  const auto rm = std::from_chars(s.data() + 5, s.data() + 7, month);
+  if (ry.ec != std::errc{} || rm.ec != std::errc{} || month < 1 || month > 12) {
+    return std::nullopt;
+  }
+  return Period{std::chrono::year{year}, std::chrono::month{static_cast<unsigned>(month)}};
+}
+
+}  // namespace
 
 HttpServer::HttpServer(SynchronizedApp& app) : app_{app} { registerRoutes(); }
 
@@ -42,6 +94,69 @@ void HttpServer::registerRoutes() {
   // Health check (provided) -- lets tests/clients confirm the server is up.
   server_.Get("/healthz", [](const httplib::Request&, httplib::Response& res) {
     res.set_content("ok", "text/plain");
+  });
+
+  // GET /  -> the dashboard page. Placeholder for now; M8c serves the real UI.
+  server_.Get("/", [](const httplib::Request&, httplib::Response& res) {
+    res.set_content(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Academy Reports</title></head>"
+        "<body><h1>Academy Reports</h1><p>Admin dashboard (coming soon).</p></body></html>",
+        "text/html");
+  });
+
+  // POST /api/calendar?class=N&period=YYYY-MM   body = comma-separated ISO days.
+  server_.Post("/api/calendar", [this](const httplib::Request& req, httplib::Response& res) {
+    const auto cls = parseClassParam(req.get_param_value("class"));
+    const auto period = parsePeriodParam(req.get_param_value("period"));
+    if (!cls || !period) {
+      res.status = 400;
+      res.set_content("need ?class=N&period=YYYY-MM", "text/plain");
+      return;
+    }
+
+    // Validate the comma-separated days through the domain type (FR-21 rules).
+    TeachingCalendar calendar{*period};
+    const std::string_view body = req.body;
+    std::size_t start = 0;
+    while (start <= body.size()) {
+      const std::size_t comma = body.find(',', start);
+      const std::size_t end = (comma == std::string_view::npos) ? body.size() : comma;
+      const std::string_view token = body.substr(start, end - start);
+      if (!token.empty()) {
+        const auto day = parseDayParam(token);
+        if (!day || calendar.addDay(*day) != AddDayResult::Added) {
+          res.status = 400;
+          res.set_content("invalid teaching day: " + std::string{token}, "text/plain");
+          return;
+        }
+      }
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      start = comma + 1;
+    }
+
+    app_.setCalendar(*cls, *period, calendar.days());  // app_ locks internally
+    res.status = 200;
+    res.set_content("ok", "text/plain");
+  });
+
+  // POST /api/submission?class=N&period=YYYY-MM   body = submission CSV.
+  server_.Post("/api/submission", [this](const httplib::Request& req, httplib::Response& res) {
+    const auto cls = parseClassParam(req.get_param_value("class"));
+    const auto period = parsePeriodParam(req.get_param_value("period"));
+    if (!cls || !period) {
+      res.status = 400;
+      res.set_content("need ?class=N&period=YYYY-MM", "text/plain");
+      return;
+    }
+
+    const auto outcomes = app_.importSubmission(*cls, *period, req.body);  // app_ locks internally
+    const OutcomeCounts c = tally(outcomes);
+    res.status = (c.rejected > 0) ? 400 : 200;
+    res.set_content("accepted=" + std::to_string(c.accepted) + " warned=" +
+                        std::to_string(c.warned) + " rejected=" + std::to_string(c.rejected),
+                    "text/plain");
   });
 
   // POST /api/roster?class=N   body = roster CSV   -> import, return a summary.
