@@ -9,6 +9,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Put executables in build/<preset>/bin/ (the QA handbook expects this path)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+# Threads: std::thread/std::mutex need the platform threading lib (-pthread).
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
 # --- Warnings-as-errors, applied to OUR targets only ------------------------
 # An INTERFACE library carries settings, not code. Linking it to a target
 # gives that target these flags. Third-party code (Catch2) doesn't get them.
@@ -42,8 +46,10 @@ add_library(academy_core
   src/cli/cli.cpp
   src/render/month_grid.cpp
   src/render/html.cpp
+  src/app/synchronized_app.cpp
 )
 target_include_directories(academy_core PUBLIC src)
+target_link_libraries(academy_core PUBLIC Threads::Threads)
 target_link_libraries(academy_core PRIVATE academy_warnings academy_sqlite)
 
 # --- SQLite: prefer a vendored amalgamation, fall back to the system lib ------
@@ -90,6 +96,7 @@ add_executable(academy_tests
   tests/unit/import_service_test.cpp
   tests/unit/compile_service_test.cpp
   tests/unit/compile_golden_test.cpp
+  tests/unit/synchronized_app_test.cpp
   tests/unit/cli_test.cpp
   tests/unit/month_grid_test.cpp
   tests/unit/html_test.cpp
@@ -105,4 +112,7 @@ target_compile_definitions(academy_tests PRIVATE ACADEMY_SOURCE_DIR="${CMAKE_SOU
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
-catch_discover_tests(academy_tests)   # each TEST_CASE becomes a CTest test
+# PRE_TEST discovery: enumerate tests at ctest time, not BUILD time. Running the
+# (sanitizer-instrumented) binary at build time breaks the linux-tsan build on
+# kernels with high ASLR entropy (ThreadSanitizer "unexpected memory mapping").
+catch_discover_tests(academy_tests DISCOVERY_MODE PRE_TEST)

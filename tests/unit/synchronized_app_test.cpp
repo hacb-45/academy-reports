@@ -1,0 +1,44 @@
+#include <cstddef>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "app/synchronized_app.h"
+#include "ports/repository.h"
+
+using academy::SynchronizedApp;
+
+namespace {
+constexpr academy::ClassId kMaths8 = 1;
+}  // namespace
+
+TEST_CASE("a single import is stored and counted", "[concurrency]") {
+  SynchronizedApp app{":memory:"};
+  const auto outcomes = app.importRoster(kMaths8, "name,year_of_study\r\nAna Ribeiro,8\r\n");
+  REQUIRE(outcomes.size() == 1);
+  REQUIRE(app.rosterSize(kMaths8) == 1);
+}
+
+TEST_CASE("concurrent roster imports are serialized, with no lost rows", "[concurrency]") {
+  SynchronizedApp app{":memory:"};  // ONE shared connection, hit from many threads
+
+  constexpr int kThreads = 20;
+  std::vector<std::thread> threads;
+  threads.reserve(kThreads);
+  for (int i = 0; i < kThreads; ++i) {
+    threads.emplace_back([&app, i] {
+      // each thread registers a DISTINCT student (no duplicate rejections)
+      const std::string csv = "name,year_of_study\r\nStudent " + std::to_string(i) + ",8\r\n";
+      (void)app.importRoster(kMaths8, csv);
+    });
+  }
+  for (auto& t : threads) {
+    t.join();
+  }
+
+  // Every import committed exactly one row: the mutex serialized access to the
+  // single sqlite connection. (Run under the linux-tsan preset to prove no race.)
+  REQUIRE(app.rosterSize(kMaths8) == static_cast<std::size_t>(kThreads));
+}
