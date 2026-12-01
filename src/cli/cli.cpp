@@ -14,8 +14,10 @@
 #include "adapters/sqlite/connection.h"
 #include "adapters/sqlite/migrations.h"
 #include "adapters/sqlite/sqlite_repository.h"
+#include "app/synchronized_app.h"
 #include "domain/period.h"
 #include "domain/teaching_calendar.h"
+#include "gui/http/server.h"
 #include "ports/clock.h"
 #include "ports/logger.h"
 #include "services/compile_service.h"
@@ -43,6 +45,7 @@ void printUsage(std::ostream& os) {
         "  import <file.csv> --class N --period YYYY-MM [--dry-run]\n"
         "  set-calendar --class N --period YYYY-MM --days D,D,...   register teaching days\n"
         "  compile --period YYYY-MM                    build the HTML report\n"
+        "  serve [--port N]                           run the localhost web UI\n"
         "  common options: --data-dir <path>\n";
 }
 
@@ -341,6 +344,39 @@ int cmdCompile(std::span<const std::string_view> args) {
   return 0;
 }
 
+int cmdServe(std::span<const std::string_view> args) {
+  const fs::path dir = resolveDataDir(args);
+
+  int port = 8085;  // GR-02 default
+  if (const auto p = findOption(args, "--port")) {
+    int parsed = 0;
+    const auto [ptr, ec] = std::from_chars(p->data(), p->data() + p->size(), parsed);
+    if (ec != std::errc{} || ptr != p->data() + p->size() || parsed < 0 || parsed > 65535) {
+      throw UsageError("--port must be an integer 0..65535");
+    }
+    port = parsed;
+  }
+
+  // Composition root for the server: the app owns the DB + mutex; the server is a
+  // thin adapter over it. The server's worker threads all go through app_'s lock.
+  SynchronizedApp app{dir / "academy.db"};
+  gui::HttpServer server{app};
+
+  int bound = 0;
+  try {
+    bound = server.bind(port);
+  } catch (const std::exception&) {  // GR-02: fall back to a free port if busy
+    std::cerr << "port " << port << " unavailable; choosing a free port\n";
+    bound = server.bind(0);
+  }
+
+  // Flush now: the banner must appear before the blocking listen(), and stdout is
+  // fully-buffered when redirected to a file/pipe (a trailing '\n' wouldn't flush).
+  std::cout << "serving on http://127.0.0.1:" << bound << "  (Ctrl-C to stop)" << std::endl;
+  server.listen();  // blocks until the process is stopped
+  return 0;
+}
+
 }  // namespace
 
 int runCli(std::span<const std::string_view> args) {
@@ -375,6 +411,9 @@ int runCli(std::span<const std::string_view> args) {
     }
     if (command == "compile") {
       return cmdCompile(rest);
+    }
+    if (command == "serve") {
+      return cmdServe(rest);
     }
     std::cerr << "unknown command: " << command << "\n";
     printUsage(std::cerr);

@@ -193,6 +193,35 @@ the teacher's notes, and a coverage summary per class.
 
 ---
 
+## 6. `serve` — the local web interface
+
+Instead of running `compile`/`import` by hand, you can start a small local web
+server and use the same operations over HTTP:
+
+```bash
+academy serve --port 8085 --data-dir ./academy-data
+# -> serving on http://127.0.0.1:8085  (Ctrl-C to stop)
+```
+
+- It binds **localhost only** (`127.0.0.1`) — never reachable from other
+  machines. `--port` is optional (default `8085`; if busy, a free port is
+  chosen and printed). Stop it with Ctrl-C.
+- Endpoints (same services as the CLI):
+  - `GET  /healthz` — returns `ok` (liveness check).
+  - `POST /api/roster?class=N` — body is a roster CSV; same result as
+    `import-roster` (`200`, or `400` if any row is rejected).
+  - `GET  /api/report/YYYY-MM` — the compiled HTML report (`200`), or `409`
+    with the reason if it can't compile (e.g. a class has no calendar).
+
+Example with `curl`:
+
+```bash
+curl -s -X POST --data-binary @roster.csv "http://127.0.0.1:8085/api/roster?class=1"
+curl -s http://127.0.0.1:8085/api/report/2026-11 > report.html
+```
+
+---
+
 ## A complete worked example
 
 ```bash
@@ -237,6 +266,7 @@ academy compile --period 2026-11 --data-dir $D
 | `set-calendar` | `--class N --period YYYY-MM --days D,D,…` | record teaching days (replaces) |
 | `import <file.csv>` | `--class N --period YYYY-MM` `[--dry-run]` | load a teacher submission |
 | `compile` | `--period YYYY-MM` | build the HTML report |
+| `serve` | `[--port N]` | run the localhost web interface (default port 8085) |
 
 Every command also accepts `--data-dir <path>`. `academy --help` lists them;
 `academy --version` prints the version.
