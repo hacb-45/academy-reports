@@ -1,8 +1,10 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <mutex>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -36,6 +38,14 @@ class SynchronizedApp {
   SynchronizedApp& operator=(SynchronizedApp&&) = delete;
 
   [[nodiscard]] std::vector<ImportOutcome> importRoster(ClassId cls, std::string_view csv);
+
+  // Replace a class's teaching calendar for a period (atomic).
+  void setCalendar(ClassId cls, Period period, const std::set<std::chrono::year_month_day>& days);
+
+  // Import a teacher submission CSV for a class/period.
+  [[nodiscard]] std::vector<ImportOutcome> importSubmission(ClassId cls, Period period,
+                                                            std::string_view csv);
+
   [[nodiscard]] CompileResult compile(Period period);
   [[nodiscard]] std::size_t rosterSize(ClassId cls);  // diagnostics / tests
 
