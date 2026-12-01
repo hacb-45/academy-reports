@@ -346,6 +346,7 @@ int cmdCompile(std::span<const std::string_view> args) {
 
 int cmdServe(std::span<const std::string_view> args) {
   const fs::path dir = resolveDataDir(args);
+  fs::create_directories(dir);  // self-sufficient on first launch (GUI-01): no prior `init` needed
 
   int port = 8085;  // GR-02 default
   if (const auto p = findOption(args, "--port")) {

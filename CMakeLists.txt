@@ -57,6 +57,7 @@ add_library(academy_core
   src/render/html.cpp
   src/app/synchronized_app.cpp
   src/gui/http/server.cpp
+  src/gui/http/assets.cpp
 )
 target_include_directories(academy_core PUBLIC src)
 target_link_libraries(academy_core PUBLIC Threads::Threads httplib::httplib)

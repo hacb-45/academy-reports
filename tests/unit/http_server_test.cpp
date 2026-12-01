@@ -72,14 +72,17 @@ TEST_CASE("GET /api/report/YYYY-MM returns the HTML report", "[http]") {
   REQUIRE(res->body.find("<!DOCTYPE html>") != std::string::npos);
 }
 
-TEST_CASE("GET / serves the dashboard page", "[http]") {
+TEST_CASE("GET / serves the admin dashboard UI", "[http]") {
   RunningServer s;
   httplib::Client client{"127.0.0.1", s.port};
 
   const auto res = client.Get("/");
   REQUIRE(res);
   REQUIRE(res->status == 200);
+  REQUIRE(res->get_header_value("Content-Type").find("text/html") != std::string::npos);
   REQUIRE(res->body.find("Academy Reports") != std::string::npos);
+  REQUIRE(res->body.find("id=\"rosterFile\"") != std::string::npos);  // the real form, not a stub
+  REQUIRE(res->body.find("/api/report/") != std::string::npos);       // wired to the API
 }
 
 TEST_CASE("the full monthly cycle runs over HTTP", "[http]") {

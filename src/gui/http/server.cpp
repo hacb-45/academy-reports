@@ -5,16 +5,33 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <variant>
+#include <vector>
 
 #include "app/synchronized_app.h"
 #include "domain/period.h"
 #include "domain/teaching_calendar.h"
+#include "gui/http/assets.h"
 #include "services/compile_service.h"
 #include "validation/import_outcome.h"
 
 namespace academy::gui {
 
 namespace {
+
+// A summary line + a reason for every row that didn't cleanly accept, so the UI
+// (and curl) show WHY rows were rejected/warned, not just a count.
+std::string summarize(const std::vector<ImportOutcome>& outcomes) {
+  const OutcomeCounts c = tally(outcomes);
+  std::string body = "accepted=" + std::to_string(c.accepted) + " warned=" +
+                     std::to_string(c.warned) + " rejected=" + std::to_string(c.rejected);
+  for (const auto& o : outcomes) {
+    if (!std::holds_alternative<Accepted>(o)) {
+      body += "\n  " + describe(o);
+    }
+  }
+  return body;
+}
 
 // Parse a ?class=N value. nullopt on anything that isn't a whole integer.
 std::optional<ClassId> parseClassParam(std::string_view s) {
@@ -96,12 +113,10 @@ void HttpServer::registerRoutes() {
     res.set_content("ok", "text/plain");
   });
 
-  // GET /  -> the dashboard page. Placeholder for now; M8c serves the real UI.
+  // GET /  -> the admin dashboard (single-page UI compiled into the binary).
   server_.Get("/", [](const httplib::Request&, httplib::Response& res) {
-    res.set_content(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Academy Reports</title></head>"
-        "<body><h1>Academy Reports</h1><p>Admin dashboard (coming soon).</p></body></html>",
-        "text/html");
+    const std::string_view page = dashboardHtml();
+    res.set_content(page.data(), page.size(), "text/html");
   });
 
   // POST /api/calendar?class=N&period=YYYY-MM   body = comma-separated ISO days.
@@ -152,11 +167,8 @@ void HttpServer::registerRoutes() {
     }
 
     const auto outcomes = app_.importSubmission(*cls, *period, req.body);  // app_ locks internally
-    const OutcomeCounts c = tally(outcomes);
-    res.status = (c.rejected > 0) ? 400 : 200;
-    res.set_content("accepted=" + std::to_string(c.accepted) + " warned=" +
-                        std::to_string(c.warned) + " rejected=" + std::to_string(c.rejected),
-                    "text/plain");
+    res.status = (tally(outcomes).rejected > 0) ? 400 : 200;
+    res.set_content(summarize(outcomes), "text/plain");
   });
 
   // POST /api/roster?class=N   body = roster CSV   -> import, return a summary.
@@ -172,11 +184,8 @@ void HttpServer::registerRoutes() {
     }
 
     const auto outcomes = app_.importRoster(cls, req.body);  // app_ locks internally
-    const OutcomeCounts c = tally(outcomes);
-    res.status = (c.rejected > 0) ? 400 : 200;  // validation failure -> 4xx
-    res.set_content("accepted=" + std::to_string(c.accepted) + " warned=" +
-                        std::to_string(c.warned) + " rejected=" + std::to_string(c.rejected),
-                    "text/plain");
+    res.status = (tally(outcomes).rejected > 0) ? 400 : 200;  // validation failure -> 4xx
+    res.set_content(summarize(outcomes), "text/plain");
   });
 
   // GET /api/report/YYYY-MM   -> compile, return the HTML (or 409 + errors).
