@@ -155,12 +155,15 @@ academy import maths8.csv --class 1 --period 2026-11 --data-dir ./academy-data
 What happens to each row (shown in the summary + logged warnings):
 
 - **accepted** — name matched, dates valid → stored.
-- **warning** — stored, but flagged: a fuzzy name match, over-long notes, or an
-  attended day that isn't a registered teaching day ("off-calendar"). The whole
-  file still succeeds (exit `0`).
+- **warning** — stored, but flagged: a fuzzy (not exact) name match, or notes
+  over the length limit. The whole file still succeeds (exit `0`).
 - **rejected** — a blocker: unknown name, an invalid or out-of-month date, or a
   duplicate day. The command exits `1` and the file is **not** stored (all or
   nothing). Fix the CSV and re-run.
+
+> Note: import checks dates against the *month*, not the teaching calendar. An
+> "off-calendar" day (one the class wasn't scheduled) is **not** flagged here —
+> it appears, marked distinctly, only in the compiled report (step 5).
 
 ### Preview without saving: `--dry-run`
 
@@ -193,10 +196,12 @@ the teacher's notes, and a coverage summary per class.
 
 ---
 
-## 6. `serve` — the local web interface
+## 6. `serve` — a localhost HTTP API (optional, partial)
 
-Instead of running `compile`/`import` by hand, you can start a small local web
-server and use the same operations over HTTP:
+`serve` starts a small HTTP server on localhost. It is **not** a point-and-click
+web app and does **not** cover the whole cycle — it exposes a few operations as
+an API. Today only roster import and report viewing are available over HTTP;
+`set-calendar` and submission `import` remain CLI-only.
 
 ```bash
 academy serve --port 8085 --data-dir ./academy-data
@@ -206,7 +211,7 @@ academy serve --port 8085 --data-dir ./academy-data
 - It binds **localhost only** (`127.0.0.1`) — never reachable from other
   machines. `--port` is optional (default `8085`; if busy, a free port is
   chosen and printed). Stop it with Ctrl-C.
-- Endpoints (same services as the CLI):
+- Endpoints:
   - `GET  /healthz` — returns `ok` (liveness check).
   - `POST /api/roster?class=N` — body is a roster CSV; same result as
     `import-roster` (`200`, or `400` if any row is rejected).
@@ -266,7 +271,7 @@ academy compile --period 2026-11 --data-dir $D
 | `set-calendar` | `--class N --period YYYY-MM --days D,D,…` | record teaching days (replaces) |
 | `import <file.csv>` | `--class N --period YYYY-MM` `[--dry-run]` | load a teacher submission |
 | `compile` | `--period YYYY-MM` | build the HTML report |
-| `serve` | `[--port N]` | run the localhost web interface (default port 8085) |
+| `serve` | `[--port N]` | run a localhost HTTP API (partial; default port 8085) |
 
 Every command also accepts `--data-dir <path>`. `academy --help` lists them;
 `academy --version` prints the version.

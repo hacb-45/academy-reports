@@ -45,7 +45,7 @@ void printUsage(std::ostream& os) {
         "  import <file.csv> --class N --period YYYY-MM [--dry-run]\n"
         "  set-calendar --class N --period YYYY-MM --days D,D,...   register teaching days\n"
         "  compile --period YYYY-MM                    build the HTML report\n"
-        "  serve [--port N]                           run the localhost web UI\n"
+        "  serve [--port N]                           run a localhost HTTP API (partial)\n"
         "  common options: --data-dir <path>\n";
 }
 
