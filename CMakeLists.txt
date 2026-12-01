@@ -24,6 +24,14 @@ else()
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
 endif()
 
+# --- cpp-httplib (embedded localhost HTTP server, header-only, pinned) -------
+include(FetchContent)
+FetchContent_Declare(httplib
+  GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+  GIT_TAG        v0.15.3
+)
+FetchContent_MakeAvailable(httplib)
+
 # --- Core library: all the real code, everything except main() --------------
 # Both the app and the tests link this, so the tests exercise the same code.
 add_library(academy_core
@@ -47,9 +55,10 @@ add_library(academy_core
   src/render/month_grid.cpp
   src/render/html.cpp
   src/app/synchronized_app.cpp
+  src/gui/http/server.cpp
 )
 target_include_directories(academy_core PUBLIC src)
-target_link_libraries(academy_core PUBLIC Threads::Threads)
+target_link_libraries(academy_core PUBLIC Threads::Threads httplib::httplib)
 target_link_libraries(academy_core PRIVATE academy_warnings academy_sqlite)
 
 # --- SQLite: prefer a vendored amalgamation, fall back to the system lib ------
@@ -97,6 +106,7 @@ add_executable(academy_tests
   tests/unit/compile_service_test.cpp
   tests/unit/compile_golden_test.cpp
   tests/unit/synchronized_app_test.cpp
+  tests/unit/http_server_test.cpp
   tests/unit/cli_test.cpp
   tests/unit/month_grid_test.cpp
   tests/unit/html_test.cpp
