@@ -39,9 +39,7 @@ TEST_CASE("the facade drives the full cycle: roster -> calendar -> submission ->
   (void)app.importRoster(kMaths8, "name,year_of_study\r\nAna Ribeiro,8\r\n");
   app.setCalendar(kMaths8, nov, {ymd(2026, 11, 3), ymd(2026, 11, 5)});
   const auto outcomes =
-      app.importSubmission(kMaths8, nov,
-                           "student_name,year_of_study,attended_days,notes\r\n"
-                           "Ana Ribeiro,8,2026-11-03;2026-11-05,Good\r\n");
+      app.importSubmission(kMaths8, nov, "Turma,student_name,3,5,notes\r\nA,Ana Ribeiro,X,X,Good\r\n");
 
   REQUIRE(academy::tally(outcomes).accepted == 1);
 

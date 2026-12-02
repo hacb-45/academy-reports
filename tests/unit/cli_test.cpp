@@ -113,8 +113,7 @@ TEST_CASE("import persists entries (exit 0); --dry-run does not", "[cli]") {
   const std::string rosterFile = roster.string();
   const std::string subFile = sub.string();
   writeFile(roster, "name,year_of_study\r\nAna Ribeiro,8\r\n");
-  writeFile(sub, "student_name,year_of_study,attended_days,notes\r\n"
-                 "Ana Ribeiro,8,2026-11-03;2026-11-05,Good\r\n");
+  writeFile(sub, "Turma,student_name,3,5,notes\r\nA,Ana Ribeiro,X,X,Good\r\n");
 
   REQUIRE(run({"init", "--data-dir", d}) == 0);
   REQUIRE(run({"import-roster", rosterFile, "--class", "1", "--data-dir", d}) == 0);
@@ -145,8 +144,7 @@ TEST_CASE("compile refuses a class with entries but no calendar (exit 1, FR-56)"
   const std::string rosterFile = roster.string();
   const std::string subFile = sub.string();
   writeFile(roster, "name,year_of_study\r\nAna Ribeiro,8\r\n");
-  writeFile(sub, "student_name,year_of_study,attended_days,notes\r\n"
-                 "Ana Ribeiro,8,2026-11-03,ok\r\n");
+  writeFile(sub, "Turma,student_name,3,notes\r\nA,Ana Ribeiro,X,ok\r\n");
 
   REQUIRE(run({"init", "--data-dir", d}) == 0);
   REQUIRE(run({"import-roster", rosterFile, "--class", "1", "--data-dir", d}) == 0);
@@ -164,8 +162,7 @@ TEST_CASE("set-calendar then compile completes the full cycle (exit 0)", "[cli]"
   const std::string rosterFile = roster.string();
   const std::string subFile = sub.string();
   writeFile(roster, "name,year_of_study\r\nAna Ribeiro,8\r\n");
-  writeFile(sub, "student_name,year_of_study,attended_days,notes\r\n"
-                 "Ana Ribeiro,8,2026-11-03;2026-11-05,ok\r\n");
+  writeFile(sub, "Turma,student_name,3,5,notes\r\nA,Ana Ribeiro,X,X,ok\r\n");
 
   REQUIRE(run({"init", "--data-dir", d}) == 0);
   REQUIRE(run({"import-roster", rosterFile, "--class", "1", "--data-dir", d}) == 0);

@@ -96,7 +96,7 @@ TEST_CASE("the full monthly cycle runs over HTTP", "[http]") {
 
   const auto sub = client.Post(
       "/api/submission?class=1&period=2026-11",
-      "student_name,year_of_study,attended_days,notes\r\nAna Ribeiro,8,2026-11-03;2026-11-05,Good\r\n",
+      "Turma,student_name,3,5,notes\r\nA,Ana Ribeiro,X,X,Good\r\n",
       "text/csv");
   REQUIRE(sub);
   REQUIRE(sub->status == 200);

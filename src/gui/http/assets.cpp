@@ -57,7 +57,7 @@ std::string_view dashboardHtml() {
 
   <div class="card">
     <h2>3. Teacher submission</h2>
-    <p>CSV with header <code>student_name,year_of_study,attended_days,notes</code>.</p>
+    <p>Attendance grid CSV: <code>Turma,student_name,Total,1..31,notes</code> &mdash; mark attended days with <code>X</code> (Turma is ignored; the class is the one above).</p>
     <input type="file" id="subFile" accept=".csv,text/csv">
     <div><button onclick="importSubmission()">Import submission</button></div>
   </div>

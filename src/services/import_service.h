@@ -16,10 +16,12 @@ class IClock;
 // Persisting the accepted entries (teacher_entries / attendance_days, with an
 // injected clock for submitted_at) is the next bite (M5d-2b).
 //
-// Teacher-facing CSV columns (FR-30):
-//   student_name, year_of_study, attended_days, notes
-// where attended_days is a ';'-separated list of ISO dates (CSV-03), e.g.
-//   Ana Ribeiro,8,2026-11-03;2026-11-05,"Great progress"
+// Teacher-facing CSV is a wide attendance grid, columns discovered from the
+// header row: Turma, student_name, Total, 1..31 (one per day), notes. An 'X' in
+// a day column marks attendance; Turma/Total are ignored (the class comes from
+// the caller). e.g.
+//   Turma,student_name,Total,1,2,3,...,31,notes
+//   A,Ana Ribeiro,2,,,X,,X,...,,"Great progress"
 class ImportService {
  public:
   ImportService(IRepository& repo, IClock& clock, ILogger& logger)
