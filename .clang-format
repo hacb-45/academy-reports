@@ -1,0 +1,8 @@
+# Based on Google style; the only hard change from the SRS is the column limit.
+BasedOnStyle: Google
+Standard: c++20
+ColumnLimit: 100
+DerivePointerAlignment: false   # keep our own pointer style, not inferred per-file
+PointerAlignment: Left          # int* p, not int *p
+IncludeBlocks: Regroup          # group & sort includes
+SortIncludes: CaseSensitive

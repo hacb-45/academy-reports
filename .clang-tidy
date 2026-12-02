@@ -1,0 +1,25 @@
+# Curated check set. Families on, then specific noisy/low-value checks off.
+# Local runs surface warnings; CI is the blocking gate (QA_HANDBOOK).
+Checks: >
+  bugprone-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  misc-*,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -misc-non-private-member-variables-in-classes,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -misc-include-cleaner
+
+# Only lint our own code, never Catch2 / SQLite / fetched deps.
+HeaderFilterRegex: '^.*/src/.*'
+
+# Local: report, don't fail the editor. CI flips this to treat warnings as errors.
+WarningsAsErrors: ''
+
+FormatStyle: file   # let clang-tidy's fixes follow .clang-format
