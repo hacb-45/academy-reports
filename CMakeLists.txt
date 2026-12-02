@@ -19,6 +19,9 @@ find_package(Threads REQUIRED)
 add_library(academy_warnings INTERFACE)
 if(MSVC)
   target_compile_options(academy_warnings INTERFACE /W4 /permissive- /WX)
+  # MSVC deprecates standard C functions (getenv, etc.) as "unsafe" (C4996).
+  # They're standard C++; silence that non-standard warning so /WX stays usable.
+  target_compile_definitions(academy_warnings INTERFACE _CRT_SECURE_NO_WARNINGS)
 else()
   target_compile_options(academy_warnings INTERFACE
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
