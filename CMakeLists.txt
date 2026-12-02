@@ -6,6 +6,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Statically link the MSVC runtime (/MT) so the Windows exe is self-contained --
+# no dependency on the VC++ redistributable (vcruntime140.dll / msvcp140.dll),
+# which a clean Windows machine may not have. Honored via CMP0091 (NEW since 3.15).
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 # Put executables in build/<preset>/bin/ (the QA handbook expects this path)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
@@ -30,6 +37,14 @@ endif()
 # --- cpp-httplib (embedded localhost HTTP server, header-only, pinned) -------
 include(FetchContent)
 set(HTTPLIB_INSTALL OFF CACHE BOOL "" FORCE)  # don't ship httplib's headers/cmake in our package
+# Force the OPTIONAL deps OFF. httplib auto-links OpenSSL/zlib/brotli if they
+# happen to be installed on the BUILD machine (they are on the CI Windows runner),
+# which makes the exe depend on e.g. libssl-3-x64.dll at runtime -- a DLL the
+# target machine won't have. We only serve plain localhost HTTP (no TLS), so a
+# self-contained, dependency-free build is exactly what we want.
+set(HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+set(HTTPLIB_USE_ZLIB_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+set(HTTPLIB_USE_BROTLI_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(httplib
   GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
   GIT_TAG        v0.15.3
