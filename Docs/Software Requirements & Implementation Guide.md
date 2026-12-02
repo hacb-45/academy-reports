@@ -1,10 +1,11 @@
 # Academy Monthly Report System — Software Requirements & Implementation Guide
 
-**Document version:** 1.1
-**Date:** November 2026
+**Document version:** 1.2
+**Date:** December 2026
 **Role:** Senior Software Development Engineer
-**Companion documents:** `ARCHITECTURE.md` (v1.3 — platform split, admin GUI) · `QA_HANDBOOK.md` (v1.0)
+**Companion documents:** `ARCHITECTURE.md` (v1.4) · `QA_HANDBOOK.md` (v1.0)
 **Scope:** Developer-facing requirements (SRS) and the concrete implementation toolchain — environments, dependencies, workflow, testing, and delivery practices.
+**Changelog v1.2 (implementation note):** FR-40/FR-43 — the shipped **submission** importer takes a **wide monthly attendance grid** (`Turma, student_name, Total, 1..31, notes`; `X` marks a day; `Turma`/`Total` ignored, class via `--class`), not the `attended_days` ISO-date list in FR-30. Day columns map to days of the reporting month; a mark on a non-existent day is rejected. Roster, data model, and compilation are unchanged. See `Docs/CLI_GUIDE.md` for the operator-facing format.
 **Changelog v1.1:** Platform split adopted — **development on Linux, deliverable runs on Windows** (admin GUI in the browser, served by the C++ backend on localhost). Added GUI implementation requirements (FR-GUI), Windows-target build/packaging requirements, cross-platform portability requirements, revised CI matrix, CSV Windows-hardening requirements, and dual-platform DoD.
 
 ---

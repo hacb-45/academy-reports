@@ -1,9 +1,10 @@
 # Academy Monthly Report System — Architecture & Product Specification
 
-**Document version:** 1.3
-**Date:** November 2026
+**Document version:** 1.4
+**Date:** December 2026
 **Role:** Senior System Architect
-**Status:** Design approved for implementation kickoff
+**Status:** Design approved; implementation in progress
+**Changelog v1.4 (implementation note):** The teacher **submission** format shipped differently from §4.3/FR-30. Instead of a per-row `attended_days` list of ISO dates, submissions are a **wide monthly attendance grid**: columns `Turma, student_name, Total, 1..31, notes`, with an **`X`** in a day column marking attendance (`Turma`/`Total` ignored; the class is supplied out-of-band via `--class`). The import maps marked day columns to days of the reporting month (rejecting marks on non-existent days). Roster registration, the data model, attendance semantics (§5.2) and the compiled report are unchanged. The `attended_days` description in §4.3/FR-30 reflects the original design, not the current importer — see `Docs/CLI_GUIDE.md` for the shipped format.
 **Changelog v1.3:** **Platform split adopted — development on Linux, administrative operation on Windows.** The admin interface is now a **local GUI (browser-based admin application served by the C++ backend on localhost)** used on the Windows workstation, coexisting with the CLI. Added §6.4 (GUI architecture decision), FR-GUI requirements, Windows runtime/deployment requirements, Excel/UTF-8 BOM handling for CSV templates, updated stack, roadmap, risks, and DoD.
 **Changelog v1.2:** Language baseline raised to **Modern C++ (C++20)**; §7.1 engineering standards added.
 **Changelog v1.1:** Report contents redefined — attendance calendar per student/subject and additional notes replace the numeric-grade model; teaching-calendar concept introduced.

@@ -134,34 +134,41 @@ Output: `set 3 teaching days for class 1 in 2026-11`.
 
 ## 4. `import` — load teacher submissions
 
-Teachers return a CSV per class. Columns:
+Teachers return a monthly attendance **grid** (one column per day of the month).
+Columns: `Turma`, `student_name`, `Total`, then one column per day `1`…`31`, then
+`notes`. An **`X`** in a day column marks that the student attended that day;
+blank means not attended.
 
 ```csv
-student_name,year_of_study,attended_days,notes
-Ana Ribeiro,8,2026-11-03;2026-11-05,"Strong month"
-Miguel Costa,8,2026-11-03,"Missed one session"
+Turma,student_name,Total,1,2,3,4,5,...,31,notes
+A,Ana Ribeiro,3,,,X,,X,...,,"Strong month"
+A,Miguel Costa,1,,,X,,,...,,"Missed one session"
 ```
 
-- `attended_days` is a **semicolon-separated** list of ISO dates (semicolons so
-  the list survives Excel).
+- Mark attendance with **`X`** (upper- or lower-case). `Total` is informational
+  and ignored (the system recomputes it).
+- **`Turma` is ignored** — the class comes from `--class`, so all rows in the
+  file are imported into that one class (its roster must contain these students).
 - `notes` is free text; quote it if it contains commas.
+- A ready sample: `samples/submission-grid.csv` (and `samples/sabius-reports.csv`
+  is a real, empty template).
 
 Import it for the period:
 
 ```bash
-academy import maths8.csv --class 1 --period 2026-11 --data-dir ./academy-data
+academy import submission-grid.csv --class 1 --period 2026-11 --data-dir ./academy-data
 ```
 
-What happens to each row (shown in the summary + logged warnings):
+What happens to each row (shown in the summary + logged reasons):
 
-- **accepted** — name matched, dates valid → stored.
+- **accepted** — name matched a roster student; marked days are valid → stored.
 - **warning** — stored, but flagged: a fuzzy (not exact) name match, or notes
   over the length limit. The whole file still succeeds (exit `0`).
-- **rejected** — a blocker: unknown name, an invalid or out-of-month date, or a
-  duplicate day. The command exits `1` and the file is **not** stored (all or
-  nothing). Fix the CSV and re-run.
+- **rejected** — a blocker: unknown name, or an `X` on a day that doesn't exist
+  that month (e.g. the `31` column in a 30-day month). The command exits `1` and
+  the file is **not** stored (all or nothing). Fix the CSV and re-run.
 
-> Note: import checks dates against the *month*, not the teaching calendar. An
+> Note: import checks days against the *month*, not the teaching calendar. An
 > "off-calendar" day (one the class wasn't scheduled) is **not** flagged here —
 > it appears, marked distinctly, only in the compiled report (step 5).
 
@@ -170,7 +177,7 @@ What happens to each row (shown in the summary + logged warnings):
 To validate a file and see the verdicts **without writing anything**:
 
 ```bash
-academy import maths8.csv --class 1 --period 2026-11 --dry-run --data-dir ./academy-data
+academy import submission-grid.csv --class 1 --period 2026-11 --dry-run --data-dir ./academy-data
 ```
 
 Use this to check a teacher's file before committing it.
@@ -240,8 +247,8 @@ academy import-roster roster.csv --class 1 --data-dir $D
 academy set-calendar --class 1 --period 2026-11 \
   --days 2026-11-03,2026-11-05,2026-11-12 --data-dir $D
 
-# maths8.csv:  the teacher's filled-in submission
-academy import maths8.csv --class 1 --period 2026-11 --data-dir $D
+# submission-grid.csv:  the teacher's filled-in attendance grid (X = attended)
+academy import submission-grid.csv --class 1 --period 2026-11 --data-dir $D
 
 academy compile --period 2026-11 --data-dir $D
 # -> compiled ./academy-data/reports/2026-11/report.html
