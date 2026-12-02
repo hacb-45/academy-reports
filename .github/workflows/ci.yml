@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [ "**" ]
-    tags: [ "v*" ]
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
+
+permissions:
+  contents: write # lets the tag build attach the zip to a Release
 
 jobs:
   # Development gates: build + tests + sanitizer on Linux (the primary dev/CI OS).
