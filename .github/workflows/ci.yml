@@ -30,8 +30,11 @@ jobs:
           ctest --preset linux-sanitize --output-on-failure
 
   # The deliverable: the Windows portable zip (MSVC). Also the Windows-build gate.
+  # Pinned to windows-2022 (not windows-latest): the "Visual Studio 17 2022"
+  # generator needs the VS-2022 image; windows-latest has drifted to a newer one
+  # where CMake can't find that instance.
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - name: Configure + build (release, MSVC)
