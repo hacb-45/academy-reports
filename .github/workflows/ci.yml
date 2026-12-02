@@ -16,7 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ unzip
+      - name: Vendor the SQLite amalgamation (pinned 3.46.0)
+        run: |
+          curl -fsSL -o sqlite.zip https://sqlite.org/2024/sqlite-amalgamation-3460000.zip
+          unzip -q sqlite.zip
+          mkdir -p third_party/sqlite
+          cp sqlite-amalgamation-3460000/sqlite3.c sqlite-amalgamation-3460000/sqlite3.h third_party/sqlite/
       - name: Configure + build (debug)
         run: |
           cmake --preset linux-debug
@@ -37,6 +43,13 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Vendor the SQLite amalgamation (pinned 3.46.0)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://sqlite.org/2024/sqlite-amalgamation-3460000.zip -OutFile sqlite.zip
+          Expand-Archive sqlite.zip -DestinationPath . -Force
+          New-Item -ItemType Directory -Force third_party/sqlite | Out-Null
+          Copy-Item sqlite-amalgamation-3460000/sqlite3.c, sqlite-amalgamation-3460000/sqlite3.h third_party/sqlite/
       - name: Configure + build (release, MSVC)
         run: |
           cmake --preset windows-release
