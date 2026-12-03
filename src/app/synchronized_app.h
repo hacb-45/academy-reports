@@ -37,17 +37,19 @@ class SynchronizedApp {
   SynchronizedApp(SynchronizedApp&&) = delete;
   SynchronizedApp& operator=(SynchronizedApp&&) = delete;
 
-  [[nodiscard]] std::vector<ImportOutcome> importRoster(ClassId cls, std::string_view csv);
+  // Register students from a roster CSV; each is filed under their own year.
+  [[nodiscard]] std::vector<ImportOutcome> importRoster(std::string_view csv);
 
-  // Replace a class's teaching calendar for a period (atomic).
-  void setCalendar(ClassId cls, Period period, const std::set<std::chrono::year_month_day>& days);
+  // Replace the academy's holiday (closed-day) list for a period (atomic).
+  // Class days are derived as the month's weekdays minus these.
+  void setHolidays(Period period, const std::set<std::chrono::year_month_day>& days);
 
-  // Import a teacher submission CSV for a class/period.
-  [[nodiscard]] std::vector<ImportOutcome> importSubmission(ClassId cls, Period period,
+  // Import a teacher submission CSV, matched against the given year's roster.
+  [[nodiscard]] std::vector<ImportOutcome> importSubmission(int year, Period period,
                                                             std::string_view csv);
 
   [[nodiscard]] CompileResult compile(Period period);
-  [[nodiscard]] std::size_t rosterSize(ClassId cls);  // diagnostics / tests
+  [[nodiscard]] std::size_t rosterSize(int year);  // diagnostics / tests
 
  private:
   std::mutex mutex_;        // guards everything below -- one lock serializes all access

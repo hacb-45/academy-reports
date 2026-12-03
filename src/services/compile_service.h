@@ -10,8 +10,9 @@ namespace academy {
 class IRepository;  // forward declaration -- we only hold a reference
 
 // Result of compiling a period's report. Errors-as-data: a non-empty `errors`
-// means compilation REFUSED (e.g. a class has entries but no teaching calendar,
-// FR-56) and `html` is empty. ok() == true means `html` holds the report.
+// means compilation REFUSED and `html` is empty; ok() == true means `html` holds
+// the report. (The old FR-56 "no teaching calendar" refusal is retired -- class
+// days are the month's weekdays, so a calendar can never be missing.)
 struct CompileResult {
   std::string html;
   std::vector<std::string> errors;

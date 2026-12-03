@@ -51,13 +51,22 @@ const std::vector<Migration>& migrations() {
        "  PRIMARY KEY (entry_id, day)"
        ");"},
       {3,
-       // The teaching calendar: days a class met, per period (M6c). The report
-       // uses it to tell Absent (a teaching day missed) from No-class.
+       // The teaching calendar: days a class met, per period (M6c). SUPERSEDED by
+       // migration 4 (holidays + weekday rule); kept because migrations are
+       // append-only, but no longer written or read.
        "CREATE TABLE teaching_days ("
        "  class_id INTEGER NOT NULL,"
        "  period   TEXT    NOT NULL,"  // 'YYYY-MM'
        "  day      TEXT    NOT NULL,"  // 'YYYY-MM-DD'
        "  PRIMARY KEY (class_id, period, day)"
+       ");"},
+      {4,
+       // Academy-closed days per period. Class days are derived (weekdays minus
+       // these), so we store only the exceptions.
+       "CREATE TABLE holidays ("
+       "  period TEXT NOT NULL,"  // 'YYYY-MM'
+       "  day    TEXT NOT NULL,"  // 'YYYY-MM-DD'
+       "  PRIMARY KEY (period, day)"
        ");"},
   };
   return kMigrations;

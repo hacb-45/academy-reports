@@ -75,16 +75,17 @@ class IRepository {
   // TODO (later): bool entryExists(StudentId, ClassId, periodLabel) for the
   //   cross-file duplicate rule (FR-46) when we get there.
 
-  // --- Teaching calendar persistence (M6c) -----------------------------------
-  // REPLACE the whole set of teaching days for (class, period) (FR-20): the old
-  // set is cleared and `days` becomes the new one. Call inside runInTransaction
-  // so the clear+insert is atomic.
-  virtual void setTeachingDays(ClassId cls, std::string_view periodLabel,
-                               const std::set<std::chrono::year_month_day>& days) = 0;
+  // --- Holidays (academy-closed days) per period -----------------------------
+  // Class days are derived (weekdays minus holidays, see academyClassDays), so we
+  // persist only the exceptions: the academy-wide closed dates for a period.
+  // REPLACE semantics (atomic): the old set is cleared and `days` becomes it.
+  // Call inside runInTransaction.
+  virtual void setHolidays(std::string_view periodLabel,
+                           const std::set<std::chrono::year_month_day>& days) = 0;
 
-  // The teaching days registered for (class, period); empty if none.
-  [[nodiscard]] virtual std::set<std::chrono::year_month_day> teachingDaysFor(
-      ClassId cls, std::string_view periodLabel) = 0;
+  // The holidays registered for a period; empty if none (then all weekdays count).
+  [[nodiscard]] virtual std::set<std::chrono::year_month_day> holidaysFor(
+      std::string_view periodLabel) = 0;
 
   // A persisted entry joined with its student and attendance -- the read model
   // the report is built from.

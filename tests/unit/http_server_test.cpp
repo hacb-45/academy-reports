@@ -53,7 +53,7 @@ TEST_CASE("POST /api/roster imports and returns a summary", "[http]") {
   RunningServer s;
   httplib::Client client{"127.0.0.1", s.port};
 
-  const auto res = client.Post("/api/roster?class=1", "name,year_of_study\r\nAna Ribeiro,8\r\n",
+  const auto res = client.Post("/api/roster", "name,year_of_study\r\nAna Ribeiro,8\r\n",
                                "text/csv");
 
   REQUIRE(res);
@@ -89,13 +89,12 @@ TEST_CASE("the full monthly cycle runs over HTTP", "[http]") {
   RunningServer s;
   httplib::Client client{"127.0.0.1", s.port};
 
-  REQUIRE(client.Post("/api/roster?class=1", "name,year_of_study\r\nAna Ribeiro,8\r\n", "text/csv")
+  REQUIRE(client.Post("/api/roster", "name,year_of_study\r\nAna Ribeiro,8\r\n", "text/csv")
               ->status == 200);
-  REQUIRE(client.Post("/api/calendar?class=1&period=2026-11", "2026-11-03,2026-11-05", "text/plain")
-              ->status == 200);
+  REQUIRE(client.Post("/api/holidays?period=2026-11", "2026-11-11", "text/plain")->status == 200);
 
   const auto sub = client.Post(
-      "/api/submission?class=1&period=2026-11",
+      "/api/submission?year=8&period=2026-11",  // Ana is a year-8 student
       "Turma,student_name,3,5,notes\r\nA,Ana Ribeiro,X,X,Good\r\n",
       "text/csv");
   REQUIRE(sub);

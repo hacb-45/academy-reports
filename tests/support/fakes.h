@@ -103,22 +103,20 @@ class InMemoryRepository : public academy::IRepository {
     attendance.push_back({entry, day});
   }
 
-  // Teaching-day storage (provided scaffolding; mirrors SqliteRepository).
-  void setTeachingDays(academy::ClassId cls, std::string_view periodLabel,
-                       const std::set<std::chrono::year_month_day>& days) override {
-    std::erase_if(teaching_,
-                  [&](const TeachingDay& t) { return t.cls == cls && t.period == periodLabel; });
+  // Holiday storage (academy-wide, per period; mirrors SqliteRepository).
+  void setHolidays(std::string_view periodLabel,
+                   const std::set<std::chrono::year_month_day>& days) override {
+    std::erase_if(holidays_, [&](const Holiday& h) { return h.period == periodLabel; });
     for (const auto& d : days) {
-      teaching_.push_back({cls, std::string{periodLabel}, d});
+      holidays_.push_back({std::string{periodLabel}, d});
     }
   }
 
-  std::set<std::chrono::year_month_day> teachingDaysFor(academy::ClassId cls,
-                                                        std::string_view periodLabel) override {
+  std::set<std::chrono::year_month_day> holidaysFor(std::string_view periodLabel) override {
     std::set<std::chrono::year_month_day> result;
-    for (const auto& t : teaching_) {
-      if (t.cls == cls && t.period == periodLabel) {
-        result.insert(t.day);
+    for (const auto& h : holidays_) {
+      if (h.period == periodLabel) {
+        result.insert(h.day);
       }
     }
     return result;
@@ -160,7 +158,7 @@ class InMemoryRepository : public academy::IRepository {
     const std::vector<Entry> snapshotEntries = entries;
     const std::vector<Attendance> snapshotAttendance = attendance;
     const academy::EntryId snapshotLastEntryId = lastEntryId_;
-    const std::vector<TeachingDay> snapshotTeaching = teaching_;
+    const std::vector<Holiday> snapshotHolidays = holidays_;
     try {
       work();  // the service's per-row loop runs here, on the fake
     } catch (...) {
@@ -169,7 +167,7 @@ class InMemoryRepository : public academy::IRepository {
       entries = snapshotEntries;
       attendance = snapshotAttendance;
       lastEntryId_ = snapshotLastEntryId;
-      teaching_ = snapshotTeaching;
+      holidays_ = snapshotHolidays;
       throw;  // rethrow to propagate -- same as db::Transaction's rollback
     }
     // If work() returns normally, we keep the changes (do nothing).
@@ -202,12 +200,11 @@ class InMemoryRepository : public academy::IRepository {
   academy::StudentId lastId_ = 0;
   academy::EntryId lastEntryId_ = 0;
 
-  struct TeachingDay {
-    academy::ClassId cls;
+  struct Holiday {
     std::string period;
     std::chrono::year_month_day day;
   };
-  std::vector<TeachingDay> teaching_;
+  std::vector<Holiday> holidays_;
 };
 
 }  // namespace academy::testing

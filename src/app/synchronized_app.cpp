@@ -21,23 +21,23 @@ SynchronizedApp::SynchronizedApp(const std::filesystem::path& dbFile)
   db::applyMigrations(conn_);
 }
 
-std::vector<ImportOutcome> SynchronizedApp::importRoster(ClassId cls, std::string_view csv) {
+std::vector<ImportOutcome> SynchronizedApp::importRoster(std::string_view csv) {
   const std::scoped_lock lock{mutex_};  // RAII: unlocked at scope exit, even on throw
   RosterService svc{repo_, logger_};
-  return svc.importRoster(cls, csv);
+  return svc.importRoster(csv);
 }
 
-void SynchronizedApp::setCalendar(ClassId cls, Period period,
+void SynchronizedApp::setHolidays(Period period,
                                   const std::set<std::chrono::year_month_day>& days) {
   const std::scoped_lock lock{mutex_};
-  repo_.runInTransaction([&] { repo_.setTeachingDays(cls, periodLabel(period), days); });
+  repo_.runInTransaction([&] { repo_.setHolidays(periodLabel(period), days); });
 }
 
-std::vector<ImportOutcome> SynchronizedApp::importSubmission(ClassId cls, Period period,
+std::vector<ImportOutcome> SynchronizedApp::importSubmission(int year, Period period,
                                                              std::string_view csv) {
   const std::scoped_lock lock{mutex_};
   ImportService svc{repo_, clock_, logger_};
-  return svc.import(cls, period, csv);
+  return svc.import(year, period, csv);
 }
 
 CompileResult SynchronizedApp::compile(Period period) {
@@ -46,9 +46,9 @@ CompileResult SynchronizedApp::compile(Period period) {
   return svc.compile(period);
 }
 
-std::size_t SynchronizedApp::rosterSize(ClassId cls) {
+std::size_t SynchronizedApp::rosterSize(int year) {
   const std::scoped_lock lock{mutex_};
-  return repo_.rosterForClass(cls).size();
+  return repo_.rosterForClass(year).size();
 }
 
 }  // namespace academy

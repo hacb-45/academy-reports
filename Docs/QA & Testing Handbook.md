@@ -253,7 +253,7 @@ Suppression policy: named `// NOLINT(check)` with justification only; blanket di
 D=/tmp/qa-academy
 ./academy init --data-dir $D
 ./academy import-roster samples/roster_full.csv --data-dir $D
-./academy set-calendar --class maths-8 --period 2026-11 --days 2026-11-03,2026-11-05,2026-11-10,2026-11-12 --data-dir $D
+./academy set-holidays --period 2026-11 --days 2026-11-11 --data-dir $D   # optional; class days are weekdays minus holidays
 ./academy template --class maths-8 --period 2026-11 --out /tmp/qa/ --data-dir $D
 # fill /tmp/qa/maths-8.csv as TEACHER_GUIDE.md describes
 ./academy import --period 2026-11 /tmp/qa/maths-8.csv --data-dir $D
@@ -294,7 +294,7 @@ sqlite3 /tmp/qa-academy/academy.db "PRAGMA integrity_check;"             # 'ok'
 ### 5.4 Edge-case characterization (calendar & locale)
 
 ```bash
-./academy set-calendar --class maths-8 --period 2028-02 --days 2028-02-01,2028-02-29
+./academy set-holidays --period 2028-02 --days 2028-02-29  # leap day as a holiday -> No-class, exercises the leap path
 ./academy compile --period 2028-02                        # leap Feb: 29-day grid, correct week alignment
 ./academy import --period 2026-11 samples/unicode_names.csv
 ./academy compile --period 2026-11                        # João, Äne, 星 — no mojibake in report HTML

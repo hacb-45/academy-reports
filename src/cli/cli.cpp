@@ -41,9 +41,10 @@ struct UsageError : std::runtime_error {
 void printUsage(std::ostream& os) {
   os << "usage: academy <command> [options]\n"
         "  init                                       create/migrate the database\n"
-        "  import-roster <file.csv> --class N         register students for a class\n"
-        "  import <file.csv> --class N --period YYYY-MM [--dry-run]\n"
-        "  set-calendar --class N --period YYYY-MM --days D,D,...   register teaching days\n"
+        "  import-roster <file.csv>                   register students (filed by their year)\n"
+        "  import <file.csv> --year N --period YYYY-MM [--dry-run]\n"
+        "  set-holidays --period YYYY-MM [--days D,D,...]   mark academy closed days\n"
+        "                                             (class days = weekdays minus these)\n"
         "  compile --period YYYY-MM                    build the HTML report\n"
         "  serve [--port N]                           run a localhost HTTP API (partial)\n"
         "  common options: --data-dir <path>\n";
@@ -90,14 +91,16 @@ void printUsage(std::ostream& os) {
   return args[0];
 }
 
-[[maybe_unused]] ClassId requireClass(std::span<const std::string_view> args) {
-  const std::string_view v = requireOption(args, "--class");
-  int id = 0;
-  const auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), id);
-  if (ec != std::errc{} || ptr != v.data() + v.size()) {
-    throw UsageError("--class must be an integer");
+// The year of study (5–12 in practice, 1–12 accepted). The year IS the class
+// group now, so this doubles as the ClassId passed to submission import.
+[[maybe_unused]] int requireYear(std::span<const std::string_view> args) {
+  const std::string_view v = requireOption(args, "--year");
+  int year = 0;
+  const auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), year);
+  if (ec != std::errc{} || ptr != v.data() + v.size() || year < 1 || year > 12) {
+    throw UsageError("--year must be an integer 1..12");
   }
-  return id;
+  return year;
 }
 
 [[maybe_unused]] Period parsePeriod(std::string_view s) {
@@ -213,22 +216,8 @@ int cmdInit(std::span<const std::string_view> args) {
 }
 
 int cmdImportRoster(std::span<const std::string_view> args) {
-  // TODO: wire the real adapters to RosterService (this is the composition root):
-  //   const std::string_view file = requireFile(args);
-  //   const ClassId cls = requireClass(args);
-  //   const fs::path dir = resolveDataDir(args);
-  //   const std::string csv = readFile(fs::path{file});
-  //
-  //   db::Connection conn{dir / "academy.db"};
-  //   SqliteRepository repo{conn};
-  //   ConsoleLogger logger;
-  //   RosterService svc{repo, logger};
-  //
-  //   const auto outcomes = svc.importRoster(cls, csv);
-  //   printSummary(outcomes);
-  //   return anyRejected(outcomes) ? 1 : 0;    // <- the 0-vs-1 exit code decision
+  // Composition root: wire the real adapters to RosterService.
   const std::string_view file = requireFile(args);
-  const ClassId cls = requireClass(args);
   const fs::path dir = resolveDataDir(args);
   const std::string csv = readFile(fs::path{file});
 
@@ -237,32 +226,17 @@ int cmdImportRoster(std::span<const std::string_view> args) {
   ConsoleLogger logger;
   RosterService svc{repo, logger};
 
-  const auto outcomes = svc.importRoster(cls, csv);
+  // No --class: each student is filed under their own year_of_study from the CSV.
+  const auto outcomes = svc.importRoster(csv);
   printSummary(outcomes);
   return anyRejected(outcomes) ? 1 : 0;  // <- the 0-vs-1 exit code decision
 }
 
 int cmdImport(std::span<const std::string_view> args) {
-  // TODO: same wiring, plus ImportService needs a clock, and --period / --dry-run:
-  //   const std::string_view file = requireFile(args);
-  //   const ClassId cls = requireClass(args);
-  //   const Period period = parsePeriod(requireOption(args, "--period"));
-  //   const bool dryRun = hasFlag(args, "--dry-run");
-  //   const fs::path dir = resolveDataDir(args);
-  //   const std::string csv = readFile(fs::path{file});
-  //
-  //   db::Connection conn{dir / "academy.db"};
-  //   SqliteRepository repo{conn};
-  //   SystemClock clock;
-  //   ConsoleLogger logger;
-  //   ImportService svc{repo, clock, logger};
-  //
-  //   const auto outcomes = dryRun ? svc.validate(cls, period, csv)   // --dry-run: no writes
-  //                                : svc.import(cls, period, csv);
-  //   printSummary(outcomes);
-  //   return anyRejected(outcomes) ? 1 : 0;
+  // Composition root: ImportService also needs a clock, plus --year / --period /
+  // --dry-run. The submission is matched against the chosen year's roster.
   const std::string_view file = requireFile(args);
-  const ClassId cls = requireClass(args);
+  const int year = requireYear(args);  // the year group == the class to match against
   const Period period = parsePeriod(requireOption(args, "--period"));
   const bool dryRun = hasFlag(args, "--dry-run");
   const fs::path dir = resolveDataDir(args);
@@ -274,30 +248,30 @@ int cmdImport(std::span<const std::string_view> args) {
   ConsoleLogger logger;
   ImportService svc{repo, clock, logger};
 
-  const auto outcomes = dryRun ? svc.validate(cls, period, csv)  // --dry-run: no writes
-                               : svc.import(cls, period, csv);
+  const auto outcomes = dryRun ? svc.validate(year, period, csv)  // --dry-run: no writes
+                               : svc.import(year, period, csv);
   printSummary(outcomes);
   return anyRejected(outcomes) ? 1 : 0;
 }
 
-int cmdSetCalendar(std::span<const std::string_view> args) {
-  const ClassId cls = requireClass(args);
+int cmdSetHolidays(std::span<const std::string_view> args) {
   const std::string_view periodArg = requireOption(args, "--period");
   const Period period = parsePeriod(periodArg);
-  const std::string_view daysArg = requireOption(args, "--days");
+  // --days is optional: no holidays means every weekday is a class day.
+  const std::string_view daysArg = findOption(args, "--days").value_or(std::string_view{});
 
-  // Parse + validate each day through TeachingCalendar (reuses FR-21 rules:
-  // invalid date / outside month / duplicate), then persist the whole set.
-  TeachingCalendar calendar{period};
+  // Validate each holiday through TeachingCalendar (FR-21 rules: real date, in
+  // the month, no duplicate).
+  TeachingCalendar holidays{period};
   std::size_t start = 0;
   while (start <= daysArg.size()) {
     const std::size_t comma = daysArg.find(',', start);
     const std::size_t end = (comma == std::string_view::npos) ? daysArg.size() : comma;
     const std::string_view token = daysArg.substr(start, end - start);
     if (!token.empty()) {
-      const AddDayResult r = calendar.addDay(parseDay(token));
+      const AddDayResult r = holidays.addDay(parseDay(token));
       if (r != AddDayResult::Added) {
-        throw UsageError("bad teaching day '" + std::string{token} +
+        throw UsageError("bad holiday '" + std::string{token} +
                          "': " + std::string{addDayReason(r)});
       }
     }
@@ -310,11 +284,11 @@ int cmdSetCalendar(std::span<const std::string_view> args) {
   const fs::path dir = resolveDataDir(args);
   db::Connection conn{dir / "academy.db"};
   SqliteRepository repo{conn};
-  // Atomic replace (FR-20): the service seam -- wrap the clear+insert in one tx.
-  repo.runInTransaction([&] { repo.setTeachingDays(cls, periodArg, calendar.days()); });
+  // Atomic replace: the service seam -- wrap the clear+insert in one tx.
+  repo.runInTransaction([&] { repo.setHolidays(periodArg, holidays.days()); });
 
-  std::cout << "set " << calendar.count() << " teaching days for class " << cls << " in "
-            << periodArg << "\n";
+  std::cout << "set " << holidays.count() << " holiday(s) for " << periodArg
+            << " (class days = weekdays minus these)\n";
   return 0;
 }
 
@@ -407,8 +381,8 @@ int runCli(std::span<const std::string_view> args) {
     if (command == "import") {
       return cmdImport(rest);
     }
-    if (command == "set-calendar") {
-      return cmdSetCalendar(rest);
+    if (command == "set-holidays") {
+      return cmdSetHolidays(rest);
     }
     if (command == "compile") {
       return cmdCompile(rest);

@@ -36,10 +36,10 @@ class SqliteRepository final : public IRepository {
                       std::string_view notes, std::string_view submittedAtIso) override;
   void addAttendanceDay(EntryId entry, std::chrono::year_month_day day) override;
 
-  void setTeachingDays(ClassId cls, std::string_view periodLabel,
-                       const std::set<std::chrono::year_month_day>& days) override;
-  [[nodiscard]] std::set<std::chrono::year_month_day> teachingDaysFor(
-      ClassId cls, std::string_view periodLabel) override;
+  void setHolidays(std::string_view periodLabel,
+                   const std::set<std::chrono::year_month_day>& days) override;
+  [[nodiscard]] std::set<std::chrono::year_month_day> holidaysFor(
+      std::string_view periodLabel) override;
 
   [[nodiscard]] std::vector<CompiledEntry> entriesForPeriod(std::string_view periodLabel) override;
 

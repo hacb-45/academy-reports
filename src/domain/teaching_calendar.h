@@ -41,4 +41,11 @@ private:
     std::set<std::chrono::year_month_day> days_;
 };
 
+// The class days of a period by the academy rule: every weekday (Mon-Fri) in the
+// month, minus `holidays` (academy-closed dates). This replaces hand-entering a
+// date list: absences are measured against these days, weekends/holidays become
+// "no class". Pure.
+[[nodiscard]] std::set<std::chrono::year_month_day> academyClassDays(
+    Period period, const std::set<std::chrono::year_month_day>& holidays);
+
 }  // namespace academy

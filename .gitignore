@@ -1,1 +1,3 @@
 build/
+third_party/**
+CLAUDE.md

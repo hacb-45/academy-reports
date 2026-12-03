@@ -28,7 +28,9 @@ using academy::testing::InMemoryRepository;
 
 namespace {
 
-constexpr ClassId kMaths8 = 1;
+// The class id IS the year group; the seed registers year-8 students, so the
+// scope passed to validate()/import() is year 8.
+constexpr ClassId kYear8 = 8;
 
 // Grid header: Turma + student_name + a SPARSE set of day columns + notes.
 // Column indices: 0 Turma, 1 student_name, 2=day1, 3=day3, 4=day5, 5=day12,
@@ -46,7 +48,7 @@ std::chrono::system_clock::time_point fixedInstant() {
 
 void seed(InMemoryRepository& repo, std::initializer_list<std::string_view> names) {
   for (const auto name : names) {
-    repo.addStudent(name, 8, kMaths8);
+    repo.addStudent(name, 8, kYear8);
   }
 }
 
@@ -66,7 +68,7 @@ TEST_CASE("a name marked present on valid days is Accepted", "[import]") {
 
   // X in the day-3 and day-5 columns.
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,X,X,,,ok\r\n";
-  const auto outcomes = svc.validate(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.validate(kYear8, nov2026(), csv);
 
   REQUIRE(outcomes.size() == 1);
   REQUIRE(academy::tally(outcomes).accepted == 1);
@@ -80,7 +82,7 @@ TEST_CASE("a single fuzzy name match is a Warning", "[import]") {
   ImportService svc{repo, clock, log};
 
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,X,,,,ok\r\n";
-  const auto outcomes = svc.validate(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.validate(kYear8, nov2026(), csv);
 
   REQUIRE(academy::tally(outcomes).warned == 1);
 }
@@ -93,7 +95,7 @@ TEST_CASE("an unknown name is Rejected", "[import]") {
   ImportService svc{repo, clock, log};
 
   const std::string csv = std::string{kHdr} + "A,Zxcv Qwer,,X,,,,ok\r\n";
-  const auto outcomes = svc.validate(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.validate(kYear8, nov2026(), csv);
 
   REQUIRE(academy::tally(outcomes).rejected == 1);
   REQUIRE(rejectReason(outcomes.front()).find("unknown") != std::string::npos);
@@ -108,7 +110,7 @@ TEST_CASE("a mark on an impossible day is Rejected", "[import]") {
 
   // X in the day-31 column, but November has 30 days.
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,,,,X,ok\r\n";
-  const auto outcomes = svc.validate(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.validate(kYear8, nov2026(), csv);
 
   REQUIRE(academy::tally(outcomes).rejected == 1);
   REQUIRE(rejectReason(outcomes.front()).find("no such day") != std::string::npos);
@@ -124,7 +126,7 @@ TEST_CASE("over-length notes are a Warning, never truncated (FR-45)", "[import]"
   const std::string longNotes(1001, 'x');  // over the 1000-char cap
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,X,,,," + longNotes + "\r\n";
 
-  const auto outcomes = svc.validate(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.validate(kYear8, nov2026(), csv);
   REQUIRE(academy::tally(outcomes).warned == 1);
 }
 
@@ -135,7 +137,7 @@ TEST_CASE("an unrecognized header is Rejected", "[import]") {
   FixedClock clock{fixedInstant()};
   ImportService svc{repo, clock, log};
 
-  const auto outcomes = svc.validate(kMaths8, nov2026(), "foo,bar\r\nA,Ana Ribeiro\r\n");
+  const auto outcomes = svc.validate(kYear8, nov2026(), "foo,bar\r\nA,Ana Ribeiro\r\n");
 
   REQUIRE(academy::tally(outcomes).rejected == 1);
   REQUIRE(rejectReason(outcomes.front()).find("header") != std::string::npos);
@@ -151,7 +153,7 @@ TEST_CASE("import persists an accepted row with clock-stamped submitted_at", "[i
   ImportService svc{repo, clock, log};
 
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,X,X,,,Good progress\r\n";
-  const auto outcomes = svc.import(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.import(kYear8, nov2026(), csv);
 
   REQUIRE(academy::tally(outcomes).accepted == 1);
   REQUIRE(repo.entries.size() == 1);
@@ -169,7 +171,7 @@ TEST_CASE("import does not persist a rejected row", "[import]") {
   ImportService svc{repo, clock, log};
 
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,,,,X,ok\r\n";  // day 31 impossible
-  const auto outcomes = svc.import(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.import(kYear8, nov2026(), csv);
 
   REQUIRE(academy::tally(outcomes).rejected == 1);
   REQUIRE(repo.entries.empty());
@@ -184,7 +186,7 @@ TEST_CASE("import keeps a warned row (fuzzy match is persisted, not dropped)", "
   ImportService svc{repo, clock, log};
 
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,X,,,,ok\r\n";
-  const auto outcomes = svc.import(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.import(kYear8, nov2026(), csv);
 
   REQUIRE(academy::tally(outcomes).warned == 1);
   REQUIRE(repo.entries.size() == 1);  // kept
@@ -210,7 +212,7 @@ TEST_CASE("import is all-or-nothing when a write fails midway (FR-47)", "[import
 
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,X,,,,ok\r\n" +
                           "A,Beto Silva,,,X,,,BOOM\r\n";
-  REQUIRE_THROWS(svc.import(kMaths8, nov2026(), csv));
+  REQUIRE_THROWS(svc.import(kYear8, nov2026(), csv));
 
   REQUIRE(repo.entries.empty());  // Ana's entry was rolled back
   REQUIRE(repo.attendance.empty());
@@ -223,10 +225,10 @@ TEST_CASE("import persists end to end through SqliteRepository", "[import]") {
   FixedClock clock{fixedInstant()};
   CapturingLogger log;
   ImportService svc{repo, clock, log};
-  repo.addStudent("Ana Ribeiro", 8, kMaths8);  // seed the roster
+  repo.addStudent("Ana Ribeiro", 8, kYear8);  // seed the roster
 
   const std::string csv = std::string{kHdr} + "A,Ana Ribeiro,,X,X,,,Good\r\n";
-  const auto outcomes = svc.import(kMaths8, nov2026(), csv);
+  const auto outcomes = svc.import(kYear8, nov2026(), csv);
   REQUIRE(academy::tally(outcomes).accepted == 1);
 
   Statement entry{c, "SELECT period, notes, submitted_at FROM teacher_entries;"};

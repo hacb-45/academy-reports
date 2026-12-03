@@ -25,7 +25,8 @@ using std::chrono::day;
 using std::chrono::year;
 using std::chrono::year_month_day;
 
-constexpr ClassId kMaths8 = 1;
+// The class id IS the year group now, so seed class == year.
+constexpr ClassId kYear8 = 8;
 
 // A day in November 2026.
 year_month_day nov(unsigned d) {
@@ -33,22 +34,28 @@ year_month_day nov(unsigned d) {
 }
 
 // A fixed, deterministic dataset exercising every day status and HTML escaping.
+// Class days now come from the weekday rule: every Mon-Fri of November 2026
+// (Nov 1 2026 is a Sunday) minus the academy holidays below.
 void seedGoldenDataset(InMemoryRepository& repo) {
-  repo.setTeachingDays(kMaths8, "2026-11", {nov(3), nov(5), nov(12)});
+  // Nov 11 (Wed) is a weekday, so without this it would be a class day; marking
+  // it a holiday turns it into No-class and exercises the holiday path.
+  repo.setHolidays("2026-11", {nov(11)});
 
-  const auto ana = repo.addStudent("Ana Ribeiro", 8, kMaths8);
-  const auto miguel = repo.addStudent("Miguel Costa", 8, kMaths8);
+  const auto ana = repo.addStudent("Ana Ribeiro", 8, kYear8);
+  const auto miguel = repo.addStudent("Miguel Costa", 8, kYear8);
 
-  // Ana: attended 3 & 5 (both teaching days) -> Attended; 12 is Absent.
+  // Ana: attended 3 (Tue) & 5 (Thu), both class days -> Attended. Every other
+  // weekday she did not attend is Absent; weekends and Nov 11 are No-class.
   const auto e1 =
-      repo.insertEntry(ana, kMaths8, "2026-11", "Great progress; <b>bold</b> & on-track", "t");
+      repo.insertEntry(ana, kYear8, "2026-11", "Great progress; <b>bold</b> & on-track", "t");
   repo.addAttendanceDay(e1, nov(3));
   repo.addAttendanceDay(e1, nov(5));
 
-  // Miguel: attended 3 (teaching) and 20 (off-calendar).
-  const auto e2 = repo.insertEntry(miguel, kMaths8, "2026-11", "Missed a session", "t");
+  // Miguel: attended 3 (Tue, a class day) and 7 (Sat, NOT a class day) -> the
+  // Saturday mark is Off-calendar; his other weekdays are Absent.
+  const auto e2 = repo.insertEntry(miguel, kYear8, "2026-11", "Missed a session", "t");
   repo.addAttendanceDay(e2, nov(3));
-  repo.addAttendanceDay(e2, nov(20));
+  repo.addAttendanceDay(e2, nov(7));
 }
 
 std::string readFile(const fs::path& path) {
