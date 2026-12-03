@@ -1,3 +1,7 @@
 build/
 third_party/**
 CLAUDE.md
+
+# Local data / run artifacts
+*.db
+samples/

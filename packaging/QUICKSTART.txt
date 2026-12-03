@@ -1,11 +1,20 @@
 Academy Reports — Quickstart
 ============================
 
-This is a portable package: there is nothing to install. The program is a
-single executable in the bin\ folder.
+This is a portable package: there is nothing to install. The bin\ folder has
+two programs: a point-and-click desktop app (academy-gui) and a command-line
+tool (academy).
 
-Windows
--------
+Desktop app (easiest)
+---------------------
+1. Unzip this folder anywhere (e.g. your Desktop).
+2. Open the bin\ folder and double-click academy-gui.exe.
+3. On the Setup tab, choose a data folder, then work through the tabs:
+   Roster -> Holidays -> Submission -> Report. The Report tab previews each
+   student's attendance and can export the HTML report.
+
+Windows (command line)
+----------------------
 1. Unzip this folder anywhere (e.g. your Desktop).
 2. Open a Command Prompt (press Start, type "cmd", Enter).
 3. Change into this folder, for example:
@@ -19,7 +28,7 @@ Choose a folder and pass it to every command with --data-dir, for example:
        bin\academy.exe init --data-dir "%USERPROFILE%\AcademyData"
 
 Then follow GUIDE.md for the monthly cycle:
-  init -> import-roster -> set-calendar -> import -> compile
+  init -> import-roster -> set-holidays -> import -> compile
 
 The compiled report is written to:
        <your data folder>\reports\<YYYY-MM>\report.html

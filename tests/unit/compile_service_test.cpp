@@ -94,3 +94,68 @@ TEST_CASE("sections are ordered by class, year, then student name", "[compile]")
   REQUIRE(result.ok());
   REQUIRE(result.html.find("Ana Ribeiro") < result.html.find("Zoe Santos"));
 }
+
+// --- model(): the structured report the GUI renders --------------------------
+
+TEST_CASE("model() carries the grid tally per student (attended vs expected)", "[compile]") {
+  InMemoryRepository repo;
+  const auto s = repo.addStudent("Ana Ribeiro", 8, kYear8);
+  const auto e = repo.insertEntry(s, kYear8, "2026-11", "ok", "2026-11-28T09:00:00Z");
+  repo.addAttendanceDay(e, ymd(2026, 11, 3));  // Tue: a weekday, attended
+
+  CompileService svc{repo};
+  const auto m = svc.model(nov2026());
+
+  REQUIRE(m.students.size() == 1);
+  const auto& sr = m.students.front();
+  CHECK(sr.name == "Ana Ribeiro");
+  CHECK(sr.year == 8);
+  // Nov 2026 has 21 weekdays; no holidays set -> all are class days.
+  CHECK(sr.grid.teachingCount == 21);
+  CHECK(sr.grid.attendedCount == 1);  // only 2026-11-03 attended
+}
+
+TEST_CASE("model() drops a holiday from the teaching count", "[compile]") {
+  InMemoryRepository repo;
+  repo.setHolidays("2026-11", {ymd(2026, 11, 5)});  // a Thursday
+  const auto s = repo.addStudent("Ana Ribeiro", 8, kYear8);
+  const auto e = repo.insertEntry(s, kYear8, "2026-11", "", "2026-11-28T09:00:00Z");
+  repo.addAttendanceDay(e, ymd(2026, 11, 3));
+
+  CompileService svc{repo};
+  const auto m = svc.model(nov2026());
+
+  REQUIRE(m.students.size() == 1);
+  CHECK(m.students.front().grid.teachingCount == 20);  // 21 weekdays minus the holiday
+}
+
+TEST_CASE("model() reports coverage per year: entries vs enrolled", "[compile]") {
+  InMemoryRepository repo;
+  const auto a = repo.addStudent("Ana Ribeiro", 8, kYear8);
+  repo.addStudent("Miguel Costa", 8, kYear8);  // enrolled, no entry this period
+  repo.insertEntry(a, kYear8, "2026-11", "", "2026-11-28T09:00:00Z");
+
+  CompileService svc{repo};
+  const auto m = svc.model(nov2026());
+
+  REQUIRE(m.coverage.size() == 1);
+  const auto& c = m.coverage.front();
+  CHECK(c.year == 8);
+  CHECK(c.withEntries == 1);
+  CHECK(c.enrolled == 2);
+}
+
+TEST_CASE("model() sorts students by year then name", "[compile]") {
+  InMemoryRepository repo;
+  const auto z = repo.addStudent("Zoe Santos", 8, kYear8);
+  const auto a = repo.addStudent("Ana Ribeiro", 8, kYear8);
+  repo.insertEntry(z, kYear8, "2026-11", "", "2026-11-28T09:00:00Z");
+  repo.insertEntry(a, kYear8, "2026-11", "", "2026-11-28T09:00:00Z");
+
+  CompileService svc{repo};
+  const auto m = svc.model(nov2026());
+
+  REQUIRE(m.students.size() == 2);
+  CHECK(m.students[0].name == "Ana Ribeiro");
+  CHECK(m.students[1].name == "Zoe Santos");
+}

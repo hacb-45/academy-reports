@@ -35,6 +35,28 @@ jobs:
           cmake --build --preset linux-sanitize -j
           ctest --preset linux-sanitize --output-on-failure
 
+  # Build gate for the Dear ImGui desktop app on Linux. A headless runner can't
+  # run an interactive GUI, so this only compiles it (fetching GLFW + Dear ImGui
+  # and linking against the system GL/X11 dev libs). The Windows job packages it.
+  gui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain + GL/X11 dev libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ unzip libgl1-mesa-dev xorg-dev
+      - name: Vendor the SQLite amalgamation (pinned 3.46.0)
+        run: |
+          curl -fsSL -o sqlite.zip https://sqlite.org/2024/sqlite-amalgamation-3460000.zip
+          unzip -q sqlite.zip
+          mkdir -p third_party/sqlite
+          cp sqlite-amalgamation-3460000/sqlite3.c sqlite-amalgamation-3460000/sqlite3.h third_party/sqlite/
+      - name: Configure + build the GUI (build-only)
+        run: |
+          cmake --preset linux-debug -DACADEMY_BUILD_GUI=ON
+          cmake --build --preset linux-debug --target academy-gui -j
+
   # The deliverable: the Windows portable zip (MSVC). Also the Windows-build gate.
   # Pinned to windows-2022 (not windows-latest): the "Visual Studio 17 2022"
   # generator needs the VS-2022 image; windows-latest has drifted to a newer one

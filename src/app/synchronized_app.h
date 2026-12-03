@@ -49,6 +49,11 @@ class SynchronizedApp {
                                                             std::string_view csv);
 
   [[nodiscard]] CompileResult compile(Period period);
+
+  // The structured report for a period (grids, tallies, coverage) -- what a
+  // native GUI renders, instead of re-parsing the HTML from compile().
+  [[nodiscard]] ReportModel reportView(Period period);
+
   [[nodiscard]] std::size_t rosterSize(int year);  // diagnostics / tests
 
  private:
