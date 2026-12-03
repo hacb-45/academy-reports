@@ -11,13 +11,15 @@
     {
       "name": "linux-debug",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "description": "GUI off by default here: the dev/test loop needs no GL/X11. Add -DACADEMY_BUILD_GUI=ON to build academy-gui.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "ACADEMY_BUILD_GUI": "OFF" }
     },
     {
       "name": "linux-sanitize",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
+        "ACADEMY_BUILD_GUI": "OFF",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
       }
@@ -27,6 +29,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
+        "ACADEMY_BUILD_GUI": "OFF",
         "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer -fno-sanitize-recover=all",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread"
       }
@@ -34,7 +37,7 @@
     {
       "name": "linux-release",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "ACADEMY_BUILD_GUI": "OFF" }
     },
     {
       "name": "windows-release",
@@ -43,6 +46,7 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
+        "ACADEMY_BUILD_GUI": "ON",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
     }

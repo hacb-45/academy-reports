@@ -46,6 +46,12 @@ CompileResult SynchronizedApp::compile(Period period) {
   return svc.compile(period);
 }
 
+ReportModel SynchronizedApp::reportView(Period period) {
+  const std::scoped_lock lock{mutex_};
+  CompileService svc{repo_};
+  return svc.model(period);
+}
+
 std::size_t SynchronizedApp::rosterSize(int year) {
   const std::scoped_lock lock{mutex_};
   return repo_.rosterForClass(year).size();

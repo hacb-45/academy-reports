@@ -10,8 +10,8 @@ grid, and compiles a self-contained HTML report per reporting period.
 - **Version:** 0.1.0
 - **Platforms:** developed on Linux; the shipped deliverable runs on Windows
   (built in CI with MSVC).
-- **Interfaces:** a command-line tool and a local, browser-based admin UI — both
-  backed by the same application core.
+- **Interfaces:** a desktop GUI (Dear ImGui), a command-line tool, and a local
+  browser-based admin UI — all backed by the same application core.
 
 ---
 
@@ -66,8 +66,10 @@ roster — there is no separate class identifier to manage.
   tested).
 - **Holidays** — mark academy-closed days per period so missed closed days are
   "No class" rather than absences.
-- **Two front-ends** — a scriptable CLI and a local web UI served on
-  `127.0.0.1`, both over one application core.
+- **Three front-ends** — a point-and-click desktop GUI (Dear ImGui), a
+  scriptable CLI, and a local web UI served on `127.0.0.1`, all over one
+  application core. The desktop GUI previews the report natively, drawing each
+  student's month grid with colored attended/absent/no-class cells.
 
 ---
 
@@ -78,11 +80,11 @@ service core, with I/O pushed to the edges behind interfaces. This keeps the cor
 testable with no database or network.
 
 ```text
-            CLI  ┐                          ┌ SqliteRepository (SQLite)
-  HTTP server UI ┤── SynchronizedApp ──▶ Services ──▶ Ports ◀── IClock / ILogger
-                 ┘   (thread-safe facade)   │   (interfaces)
-                                            └── Domain (Period, calendars,
-                                                 attendance, month grid, CSV)
+   Desktop GUI  ┐                          ┌ SqliteRepository (SQLite)
+            CLI ┤── SynchronizedApp ──▶ Services ──▶ Ports ◀── IClock / ILogger
+   HTTP server  ┘   (thread-safe facade)   │   (interfaces)
+                                           └── Domain (Period, calendars,
+                                                attendance, month grid, CSV)
 ```
 
 - **Domain** — periods, the weekday/holiday class-day rule, the month grid,
@@ -92,8 +94,9 @@ testable with no database or network.
   RAII connection/transaction wrappers).
 - **Services** — roster import, attendance import, and report compilation
   (unit-of-work transactions via an injected repository).
-- **App / interfaces** — a mutex-guarded facade, the CLI composition root, and a
-  thin HTTP server over the facade.
+- **App / interfaces** — a mutex-guarded facade and three thin front-ends over
+  it: the CLI composition root, the HTTP server, and the Dear ImGui desktop app
+  (each merely gathers inputs and renders results; all logic stays in the core).
 
 ---
 
@@ -105,6 +108,7 @@ testable with no database or network.
 | Build | CMake ≥ 3.22 + Ninja, driven by CMake presets |
 | Database | SQLite (vendored amalgamation, downloaded at setup) |
 | HTTP | cpp-httplib (localhost only), fetched via CMake |
+| Desktop GUI | Dear ImGui + GLFW + OpenGL 3, fetched via CMake (optional target) |
 | Tests | Catch2 v3 (fetched via CMake) |
 | Quality | AddressSanitizer / UBSan, ThreadSanitizer, clang-format, clang-tidy |
 | CI/CD | GitHub Actions (Linux + Windows), CPack packaging on release tags |
@@ -122,6 +126,7 @@ src/
   app/         SynchronizedApp — thread-safe facade over the services
   cli/         command-line composition root
   gui/http/    localhost HTTP server + embedded admin UI
+  gui/imgui/   Dear ImGui desktop app (optional target academy-gui)
   render/      HTML rendering (month grid, notes, escaping)
   validation/  import outcomes, fuzzy name matcher
   util/        version, small helpers
@@ -139,6 +144,9 @@ samples/        example roster and attendance-grid CSVs (not tracked)
 
 ```bash
 sudo apt install cmake ninja-build g++ git    # CMake ≥ 3.22, a C++20 compiler
+
+# Only if you also want the desktop GUI (academy-gui): OpenGL + X11 dev headers
+sudo apt install libgl1-mesa-dev xorg-dev
 ```
 
 ### Vendored SQLite (one-time)
@@ -167,9 +175,41 @@ ctest --preset linux-debug                     # expect: 100% tests passed
 ./build/linux-debug/bin/academy --version      # academy 0.1.0
 ```
 
+### Build the desktop GUI (optional)
+
+The Dear ImGui desktop app is behind a CMake option (off in the `linux-*` test
+presets so the dev loop needs no GL/X11; on in `windows-release`). Enable it
+explicitly, after installing the dev headers above:
+
+```bash
+cmake --preset linux-debug -DACADEMY_BUILD_GUI=ON   # fetches GLFW + Dear ImGui
+cmake --build --preset linux-debug --target academy-gui -j
+./build/linux-debug/bin/academy-gui                 # launches the window
+```
+
 ---
 
 ## Usage
+
+### Desktop GUI
+
+The friendliest way to drive the whole cycle. Launch `academy-gui` and work
+through the tabs top to bottom:
+
+1. **Setup** — pick a data directory (the database is created/migrated on open).
+   The shared **Year** (5–12) and **Period** (`YYYY-MM`) fields at the top feed
+   the action tabs.
+2. **Roster** — open a roster CSV; accepted/warned/rejected rows show in a
+   colored table.
+3. **Holidays** — enter comma-separated ISO closed days and apply them.
+4. **Submission** — open a teacher's grid CSV for the chosen year/period.
+5. **Report** — *Load preview* draws each student's month grid natively
+   (green = attended, red = absent, yellow = off-calendar, white = no class),
+   with the attended/expected tally and a coverage summary; *Export HTML* writes
+   `reports/<period>/report.html` and opens it in your browser.
+
+An activity log at the bottom records every action. All operations go through
+the same thread-safe core as the CLI and web UI.
 
 ### Command line
 

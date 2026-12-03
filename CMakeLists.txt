@@ -100,11 +100,81 @@ endif()
 add_executable(academy src/main.cpp)
 target_link_libraries(academy PRIVATE academy_core academy_warnings)
 
+# --- Optional desktop GUI (Dear ImGui + GLFW + OpenGL) -----------------------
+# A friendlier admin front-end -- another thin layer over SynchronizedApp, like
+# the HTTP server. Behind an option so the core/CLI build and the CI test job are
+# unaffected when off. Dear ImGui (MIT), GLFW (zlib), portable-file-dialogs (MIT)
+# are all permissive and static-linkable, so the Windows exe stays self-contained.
+option(ACADEMY_BUILD_GUI "Build the Dear ImGui desktop app (academy-gui)" ON)
+if(ACADEMY_BUILD_GUI)
+  find_package(OpenGL REQUIRED)
+
+  # GLFW (window + input + GL context), built static, no docs/tests/examples.
+  set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+  # X11 only: GLFW 3.4 also builds a Wayland backend by default, which needs
+  # wayland-scanner + wayland-protocols at build time. X11 keeps the build deps
+  # to xorg-dev and still runs on Wayland sessions via XWayland. (No effect on
+  # Windows.)
+  set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_X11 ON CACHE BOOL "" FORCE)
+  # Match our static MSVC runtime (/MT): GLFW defaults to the DLL runtime, which
+  # would clash with the exe at link time (LNK2038). Harmless off-MSVC.
+  set(USE_MSVC_RUNTIME_LIBRARY_DLL OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(glfw
+    GIT_REPOSITORY https://github.com/glfw/glfw.git
+    GIT_TAG        3.4
+  )
+  FetchContent_MakeAvailable(glfw)
+
+  # Dear ImGui ships no CMakeLists -- SOURCE_SUBDIR points at a non-existent dir
+  # so MakeAvailable just populates the sources; we compile our own static lib.
+  FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG        v1.91.5
+    SOURCE_SUBDIR  do-not-add-subdirectory
+  )
+  FetchContent_MakeAvailable(imgui)
+  add_library(imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+  )
+  # SYSTEM: third-party headers -- keep our -Wconversion/-Wshadow/-Werror off them.
+  target_include_directories(imgui SYSTEM PUBLIC
+    ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+  target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+
+  # portable-file-dialogs: a single MIT header. Populate only (no add_subdirectory).
+  FetchContent_Declare(pfd
+    GIT_REPOSITORY https://github.com/samhocevar/portable-file-dialogs.git
+    GIT_TAG        0.1.0
+    SOURCE_SUBDIR  do-not-add-subdirectory
+  )
+  FetchContent_MakeAvailable(pfd)
+
+  add_executable(academy-gui
+    src/gui/imgui/main.cpp
+    src/gui/imgui/app_window.cpp
+  )
+  target_link_libraries(academy-gui PRIVATE
+    academy_core academy_warnings imgui glfw OpenGL::GL)
+  target_include_directories(academy-gui SYSTEM PRIVATE ${pfd_SOURCE_DIR})
+endif()
+
 # --- Packaging (CPack): a self-contained "unzip and run" archive -------------
 # `cpack` after a release build produces academy-reports-<ver>-<OS>.(zip|tar.gz)
 # containing bin/academy[.exe] + the operator guide + a quickstart. The Windows
 # .exe itself is produced by the CI windows-release job (no cross-compiler here).
 install(TARGETS academy RUNTIME DESTINATION bin)
+if(ACADEMY_BUILD_GUI)
+  install(TARGETS academy-gui RUNTIME DESTINATION bin)
+endif()
 install(FILES Docs/CLI_GUIDE.md DESTINATION . RENAME GUIDE.md)
 install(FILES packaging/QUICKSTART.txt DESTINATION .)
 set(CPACK_PACKAGE_NAME "academy-reports")
