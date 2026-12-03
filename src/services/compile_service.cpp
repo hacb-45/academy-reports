@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <format>
-#include <map>
 #include <set>
 #include <string>
 #include <tuple>
@@ -21,24 +20,20 @@ CompileResult CompileService::compile(Period period) {
   auto entries = repo_.entriesForPeriod(periodLabel);
   CompileResult result;
 
-  // Distinct classes that have entries.
-  std::set<ClassId> classes;
+  // Distinct year groups that have entries (for the coverage summary). The class
+  // id IS the year group, so a "class" here is a year.
+  std::set<ClassId> years;
   for (const auto& e : entries) {
-    classes.insert(e.cls);
+    years.insert(e.cls);
   }
 
-  // (1) FR-56 gate + cache each class's calendar in one pass.
-  std::map<ClassId, std::set<std::chrono::year_month_day>> calendars;
-  for (const ClassId cls : classes) {
-    auto days = repo_.teachingDaysFor(cls, periodLabel);
-    if (days.empty()) {
-      result.errors.push_back("class " + std::to_string(cls) +
-                              " has entries but no teaching calendar (run set-calendar)");
-    }
-    calendars.emplace(cls, std::move(days));
-  }
-  if (!result.ok()) {
-    return result;  // refuse: errors-as-data, html stays empty
+  // (1) Class days by the academy rule: weekdays of the month minus holidays.
+  // Academy-wide (one calendar for all classes), so there's always a calendar --
+  // compile never refuses for a missing one.
+  const auto holidays = repo_.holidaysFor(periodLabel);
+  TeachingCalendar calendar{period};
+  for (const auto& d : academyClassDays(period, holidays)) {
+    calendar.addDay(d);
   }
 
   // (2) Order: subject -> year -> student (no subjects table yet, so class id).
@@ -60,26 +55,22 @@ CompileResult CompileService::compile(Period period) {
   out += "<h1>Monthly Report " + periodLabel + "</h1>";
 
   for (const auto& e : entries) {
-    TeachingCalendar cal{period};
-    for (const auto& d : calendars.at(e.cls)) {
-      cal.addDay(d);
-    }
-    const MonthGrid grid = buildMonthGrid(period, e.attended, cal);
+    const MonthGrid grid = buildMonthGrid(period, e.attended, calendar);
 
-    out += "<section><h2>" + escapeHtml(e.studentName) + " (class " + std::to_string(e.cls) +
-           ", year " + std::to_string(e.year) + ")</h2>";
+    out += "<section><h2>" + escapeHtml(e.studentName) + " (year " + std::to_string(e.year) +
+           ")</h2>";
     out += renderMonthGrid(grid);
     out += renderNotes(/*teacher*/ "", e.notes);  // no teacher persisted yet
     out += "</section>";
   }
 
-  // (4) Coverage summary (FR-55): per class, entries vs enrolled. Flag, don't block.
+  // (4) Coverage summary (FR-55): per year, entries vs enrolled. Flag, don't block.
   out += "<section class=\"coverage\"><h2>Coverage</h2><ul>";
-  for (const ClassId cls : classes) {
-    const std::size_t enrolled = repo_.rosterForClass(cls).size();
+  for (const ClassId year : years) {
+    const std::size_t enrolled = repo_.rosterForClass(year).size();
     const std::size_t withEntries = static_cast<std::size_t>(std::count_if(
-        entries.begin(), entries.end(), [cls](const auto& e) { return e.cls == cls; }));
-    out += "<li>class " + std::to_string(cls) + ": " + std::to_string(withEntries) + "/" +
+        entries.begin(), entries.end(), [year](const auto& e) { return e.cls == year; }));
+    out += "<li>year " + std::to_string(year) + ": " + std::to_string(withEntries) + "/" +
            std::to_string(enrolled) + "</li>";
   }
   out += "</ul></section></body></html>";

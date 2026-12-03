@@ -22,10 +22,10 @@ TEST_CASE("applyMigrations creates the schema and is idempotent (FR-01)", "[db]"
   applyMigrations(c);
   applyMigrations(c);  // second run must be a NO-OP, not "table already exists"
 
-  // The ledger records each migration exactly once (v1, v2, v3).
+  // The ledger records each migration exactly once (v1..v4).
   Statement count{c, "SELECT COUNT(*) FROM schema_migrations;"};
   REQUIRE(count.step());
-  REQUIRE(count.columnInt(0) == 3);
+  REQUIRE(count.columnInt(0) == 4);
 
   // The students table exists and accepts an insert (schema actually applied).
   c.exec("INSERT INTO students(full_name, year_of_study, class_id) VALUES('x', 8, 1);");
@@ -74,30 +74,28 @@ TEST_CASE("rosterForClass returns only that class", "[db]") {
   REQUIRE(roster.size() == 2);
 }
 
-TEST_CASE("teaching days round-trip and replace atomically (FR-20)", "[db]") {
+TEST_CASE("holidays round-trip and replace atomically (FR-20)", "[db]") {
   Connection c{":memory:"};
   applyMigrations(c);
   SqliteRepository repo{c};
   academy::IRepository& port = repo;
-  const academy::ClassId maths8 = 1;
 
   const auto ymd = [](int y, unsigned m, unsigned d) {
     return std::chrono::year_month_day{std::chrono::year{y}, std::chrono::month{m},
                                        std::chrono::day{d}};
   };
 
-  port.setTeachingDays(maths8, "2026-11", {ymd(2026, 11, 3), ymd(2026, 11, 5)});
-  REQUIRE(port.teachingDaysFor(maths8, "2026-11") ==
-          std::set<std::chrono::year_month_day>{ymd(2026, 11, 3), ymd(2026, 11, 5)});
+  port.setHolidays("2026-11", {ymd(2026, 11, 25), ymd(2026, 11, 26)});
+  REQUIRE(port.holidaysFor("2026-11") ==
+          std::set<std::chrono::year_month_day>{ymd(2026, 11, 25), ymd(2026, 11, 26)});
 
   // Replace (not append): the old set is gone.
-  port.setTeachingDays(maths8, "2026-11", {ymd(2026, 11, 10)});
-  REQUIRE(port.teachingDaysFor(maths8, "2026-11") ==
-          std::set<std::chrono::year_month_day>{ymd(2026, 11, 10)});
+  port.setHolidays("2026-11", {ymd(2026, 11, 11)});
+  REQUIRE(port.holidaysFor("2026-11") ==
+          std::set<std::chrono::year_month_day>{ymd(2026, 11, 11)});
 
-  // Isolation: a different period / class is untouched and empty.
-  REQUIRE(port.teachingDaysFor(maths8, "2026-12").empty());
-  REQUIRE(port.teachingDaysFor(2, "2026-11").empty());
+  // Isolation: a different period is untouched and empty.
+  REQUIRE(port.holidaysFor("2026-12").empty());
 }
 
 TEST_CASE("entriesForPeriod joins entry + student + attendance (read model)", "[db]") {

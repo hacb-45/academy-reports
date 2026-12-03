@@ -33,11 +33,11 @@ std::string summarize(const std::vector<ImportOutcome>& outcomes) {
   return body;
 }
 
-// Parse a ?class=N value. nullopt on anything that isn't a whole integer.
-std::optional<ClassId> parseClassParam(std::string_view s) {
+// Parse a ?year=N value. nullopt on anything that isn't a whole integer in 1..12.
+std::optional<int> parseYearParam(std::string_view s) {
   int value = 0;
   const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), value);
-  if (ec != std::errc{} || ptr != s.data() + s.size()) {
+  if (ec != std::errc{} || ptr != s.data() + s.size() || value < 1 || value > 12) {
     return std::nullopt;
   }
   return value;
@@ -119,18 +119,18 @@ void HttpServer::registerRoutes() {
     res.set_content(page.data(), page.size(), "text/html");
   });
 
-  // POST /api/calendar?class=N&period=YYYY-MM   body = comma-separated ISO days.
-  server_.Post("/api/calendar", [this](const httplib::Request& req, httplib::Response& res) {
-    const auto cls = parseClassParam(req.get_param_value("class"));
+  // POST /api/holidays?period=YYYY-MM   body = comma-separated ISO closed days.
+  // Academy-wide: no ?class. Empty body = no holidays (all weekdays are class days).
+  server_.Post("/api/holidays", [this](const httplib::Request& req, httplib::Response& res) {
     const auto period = parsePeriodParam(req.get_param_value("period"));
-    if (!cls || !period) {
+    if (!period) {
       res.status = 400;
-      res.set_content("need ?class=N&period=YYYY-MM", "text/plain");
+      res.set_content("need ?period=YYYY-MM", "text/plain");
       return;
     }
 
     // Validate the comma-separated days through the domain type (FR-21 rules).
-    TeachingCalendar calendar{*period};
+    TeachingCalendar holidays{*period};
     const std::string_view body = req.body;
     std::size_t start = 0;
     while (start <= body.size()) {
@@ -139,9 +139,9 @@ void HttpServer::registerRoutes() {
       const std::string_view token = body.substr(start, end - start);
       if (!token.empty()) {
         const auto day = parseDayParam(token);
-        if (!day || calendar.addDay(*day) != AddDayResult::Added) {
+        if (!day || holidays.addDay(*day) != AddDayResult::Added) {
           res.status = 400;
-          res.set_content("invalid teaching day: " + std::string{token}, "text/plain");
+          res.set_content("invalid holiday: " + std::string{token}, "text/plain");
           return;
         }
       }
@@ -151,39 +151,31 @@ void HttpServer::registerRoutes() {
       start = comma + 1;
     }
 
-    app_.setCalendar(*cls, *period, calendar.days());  // app_ locks internally
+    app_.setHolidays(*period, holidays.days());  // app_ locks internally
     res.status = 200;
     res.set_content("ok", "text/plain");
   });
 
-  // POST /api/submission?class=N&period=YYYY-MM   body = submission CSV.
+  // POST /api/submission?year=N&period=YYYY-MM   body = submission CSV.
+  // Matched against the chosen year's roster.
   server_.Post("/api/submission", [this](const httplib::Request& req, httplib::Response& res) {
-    const auto cls = parseClassParam(req.get_param_value("class"));
+    const auto year = parseYearParam(req.get_param_value("year"));
     const auto period = parsePeriodParam(req.get_param_value("period"));
-    if (!cls || !period) {
+    if (!year || !period) {
       res.status = 400;
-      res.set_content("need ?class=N&period=YYYY-MM", "text/plain");
+      res.set_content("need ?year=N&period=YYYY-MM", "text/plain");
       return;
     }
 
-    const auto outcomes = app_.importSubmission(*cls, *period, req.body);  // app_ locks internally
+    const auto outcomes = app_.importSubmission(*year, *period, req.body);  // app_ locks internally
     res.status = (tally(outcomes).rejected > 0) ? 400 : 200;
     res.set_content(summarize(outcomes), "text/plain");
   });
 
-  // POST /api/roster?class=N   body = roster CSV   -> import, return a summary.
+  // POST /api/roster   body = roster CSV   -> import, return a summary.
+  // No ?year: each student is filed under their own year_of_study from the CSV.
   server_.Post("/api/roster", [this](const httplib::Request& req, httplib::Response& res) {
-    const std::string classParam = req.get_param_value("class");
-    int cls = 0;
-    const auto [ptr, ec] =
-        std::from_chars(classParam.data(), classParam.data() + classParam.size(), cls);
-    if (ec != std::errc{} || ptr != classParam.data() + classParam.size()) {
-      res.status = 400;
-      res.set_content("missing or invalid ?class=N", "text/plain");
-      return;
-    }
-
-    const auto outcomes = app_.importRoster(cls, req.body);  // app_ locks internally
+    const auto outcomes = app_.importRoster(req.body);  // app_ locks internally
     res.status = (tally(outcomes).rejected > 0) ? 400 : 200;  // validation failure -> 4xx
     res.set_content(summarize(outcomes), "text/plain");
   });

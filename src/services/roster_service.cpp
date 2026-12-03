@@ -8,7 +8,7 @@
 
 namespace academy {
 
-std::vector<ImportOutcome> RosterService::importRoster(ClassId cls, std::string_view csvText) {
+std::vector<ImportOutcome> RosterService::importRoster(std::string_view csvText) {
   const auto rows = csv::parseDocument(csvText);  // vector<vector<string>>
   std::vector<ImportOutcome> outcomes;
 
@@ -39,14 +39,15 @@ std::vector<ImportOutcome> RosterService::importRoster(ClassId cls, std::string_
         continue;
       }
 
-      // duplicate check runs INSIDE the transaction, so a repeat row in the
-      // SAME file is caught too (the earlier insert is already visible):
-      if (repo_.findStudent(name, year, cls).has_value()) {
-        outcomes.push_back(Rejected{fileRow, "duplicate (name, year) in this class"});
+      // The class IS the year group: file each student under their own year
+      // (class_id = year). duplicate check runs INSIDE the transaction, so a
+      // repeat row in the SAME file is caught too (the earlier insert is visible):
+      if (repo_.findStudent(name, year, /*class_id=*/year).has_value()) {
+        outcomes.push_back(Rejected{fileRow, "duplicate (name, year) for this year"});
         continue;
       }
 
-      const StudentId id = repo_.addStudent(name, year, cls);  // the mutation
+      const StudentId id = repo_.addStudent(name, year, /*class_id=*/year);  // the mutation
       outcomes.push_back(Accepted{id});
     }
   });

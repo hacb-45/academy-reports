@@ -29,4 +29,20 @@ const std::set<std::chrono::year_month_day>& TeachingCalendar::days()
   return days_;
 }
 
+std::set<std::chrono::year_month_day> academyClassDays(
+    Period period, const std::set<std::chrono::year_month_day>& holidays) {
+  using namespace std::chrono;
+  std::set<year_month_day> days;
+  const unsigned lastDay = period.daysInMonth();
+  for (unsigned d = 1; d <= lastDay; ++d) {
+    const year_month_day date{period.year(), period.month(), day{d}};
+    // iso_encoding(): Mon=1 .. Sun=7 -> a class day is a weekday (<= 5) not on a holiday.
+    const unsigned dow = weekday{sys_days{date}}.iso_encoding();
+    if (dow <= 5 && !holidays.contains(date)) {
+      days.insert(date);
+    }
+  }
+  return days;
+}
+
 }  // namespace academy

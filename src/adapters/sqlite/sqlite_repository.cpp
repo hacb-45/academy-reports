@@ -137,33 +137,27 @@ void SqliteRepository::addAttendanceDay(EntryId entry, std::chrono::year_month_d
   throw std::runtime_error("Unexpected INSERT result: step() returned true");
 }
 
-void SqliteRepository::setTeachingDays(ClassId cls, std::string_view periodLabel,
-                                       const std::set<std::chrono::year_month_day>& days) {
-  db::Statement del{conn_, "DELETE FROM teaching_days WHERE class_id = ? AND period = ?;"};
-  del.bind(1, cls);
-  del.bind(2, periodLabel);
-  if (!del.step()) {
-    for (const auto& d : days) {
-      db::Statement ins{conn_, "INSERT INTO teaching_days(class_id, period, day) VALUES(?, ?, ?);"};
-      ins.bind(1, cls);
-      ins.bind(2, periodLabel);
-      const std::string iso = std::format("{:%F}", std::chrono::sys_days{d});
-      ins.bind(3, iso);
-      if (!ins.step()) {
-        continue;  // success
-      }
+void SqliteRepository::setHolidays(std::string_view periodLabel,
+                                   const std::set<std::chrono::year_month_day>& days) {
+  db::Statement del{conn_, "DELETE FROM holidays WHERE period = ?;"};
+  del.bind(1, periodLabel);
+  if (del.step()) {
+    throw std::runtime_error("Unexpected DELETE result: step() returned true");
+  }
+  for (const auto& d : days) {
+    db::Statement ins{conn_, "INSERT INTO holidays(period, day) VALUES(?, ?);"};
+    ins.bind(1, periodLabel);
+    const std::string iso = std::format("{:%F}", std::chrono::sys_days{d});
+    ins.bind(2, iso);
+    if (ins.step()) {
       throw std::runtime_error("Unexpected INSERT result: step() returned true");
     }
-    return;  // success
   }
-  throw std::runtime_error("Unexpected DELETE result: step() returned true");
 }
 
-std::set<std::chrono::year_month_day> SqliteRepository::teachingDaysFor(
-    ClassId cls, std::string_view periodLabel) {
-  db::Statement sel{conn_, "SELECT day FROM teaching_days WHERE class_id = ? AND period = ?;"};
-  sel.bind(1, cls);
-  sel.bind(2, periodLabel);
+std::set<std::chrono::year_month_day> SqliteRepository::holidaysFor(std::string_view periodLabel) {
+  db::Statement sel{conn_, "SELECT day FROM holidays WHERE period = ?;"};
+  sel.bind(1, periodLabel);
   std::set<std::chrono::year_month_day> result;
   while (sel.step()) {
     const std::string iso = sel.columnText(0);

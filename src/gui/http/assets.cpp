@@ -37,27 +37,27 @@ std::string_view dashboardHtml() {
 <header><h1>Academy Reports &mdash; Admin</h1></header>
 <main>
   <div class="bar">
-    <div class="field"><label for="cls">Class id</label><input id="cls" type="number" min="1" value="1" style="width:6rem"></div>
+    <div class="field"><label for="year">Year (5&ndash;12)</label><input id="year" type="number" min="5" max="12" value="10" style="width:6rem"></div>
     <div class="field"><label for="period">Period (YYYY-MM)</label><input id="period" value="2026-11" style="width:9rem"></div>
   </div>
 
   <div class="card">
     <h2>1. Roster</h2>
-    <p>CSV with header <code>name,year_of_study</code>.</p>
+    <p>CSV with header <code>name,year_of_study</code>. Each student is filed under their own year, so one combined roster covers every year (the Year field above is not used here).</p>
     <input type="file" id="rosterFile" accept=".csv,text/csv">
     <div><button onclick="importRoster()">Import roster</button></div>
   </div>
 
   <div class="card">
-    <h2>2. Teaching calendar</h2>
-    <p>Comma-separated days the class met, e.g. <code>2026-11-03,2026-11-05</code>.</p>
-    <input id="days" style="width:100%" placeholder="2026-11-03,2026-11-05,2026-11-12">
-    <div><button onclick="setCalendar()">Set calendar</button></div>
+    <h2>2. Holidays (optional)</h2>
+    <p>Class days are every weekday minus academy closed days. Leave empty for plain weekdays, or list closed days, e.g. <code>2026-11-25,2026-11-26</code>.</p>
+    <input id="days" style="width:100%" placeholder="2026-11-25,2026-11-26">
+    <div><button onclick="setHolidays()">Set holidays</button></div>
   </div>
 
   <div class="card">
     <h2>3. Teacher submission</h2>
-    <p>Attendance grid CSV: <code>Turma,student_name,Total,1..31,notes</code> &mdash; mark attended days with <code>X</code> (Turma is ignored; the class is the one above).</p>
+    <p>Attendance grid CSV: <code>Turma,student_name,Total,1..31,notes</code> &mdash; mark attended days with <code>X</code> (Turma is ignored; names are matched against the <strong>Year</strong> selected above).</p>
     <input type="file" id="subFile" accept=".csv,text/csv">
     <div><button onclick="importSubmission()">Import submission</button></div>
   </div>
@@ -73,7 +73,7 @@ std::string_view dashboardHtml() {
 
 <script>
   const $ = (id) => document.getElementById(id);
-  const cls = () => encodeURIComponent($('cls').value.trim());
+  const year = () => encodeURIComponent($('year').value.trim());
   const period = () => encodeURIComponent($('period').value.trim());
 
   function log(msg, ok) {
@@ -103,14 +103,14 @@ std::string_view dashboardHtml() {
   }
 
   async function importRoster() {
-    try { await postText('/api/roster?class=' + cls(), await readFile($('rosterFile'))); }
+    try { await postText('/api/roster', await readFile($('rosterFile'))); }
     catch (e) { log('roster: ' + e, false); }
   }
-  function setCalendar() {
-    postText('/api/calendar?class=' + cls() + '&period=' + period(), $('days').value.trim());
+  function setHolidays() {
+    postText('/api/holidays?period=' + period(), $('days').value.trim());
   }
   async function importSubmission() {
-    try { await postText('/api/submission?class=' + cls() + '&period=' + period(), await readFile($('subFile'))); }
+    try { await postText('/api/submission?year=' + year() + '&period=' + period(), await readFile($('subFile'))); }
     catch (e) { log('submission: ' + e, false); }
   }
   async function compile() {
