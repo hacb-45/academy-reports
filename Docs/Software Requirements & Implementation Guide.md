@@ -1,10 +1,11 @@
 # Academy Monthly Report System — Software Requirements & Implementation Guide
 
-**Document version:** 1.2
+**Document version:** 1.3
 **Date:** December 2026
 **Role:** Senior Software Development Engineer
 **Companion documents:** `ARCHITECTURE.md` (v1.4) · `QA_HANDBOOK.md` (v1.0)
 **Scope:** Developer-facing requirements (SRS) and the concrete implementation toolchain — environments, dependencies, workflow, testing, and delivery practices.
+**Changelog v1.3 (implementation note):** FR-10/FR-11/FR-40 — the **class is the year group**. Roster import takes no class argument; each student is filed under their own `year_of_study` (`class_id = year_of_study`), so a single combined CSV spanning every year imports at once (`import-roster <file>`, `POST /api/roster`). Submissions are matched within a chosen year: `import --year N`, `POST /api/submission?year=N&period=…`. Duplicate detection is `(name, year)`; the same name in a different year coexists. No schema change — `class_id` is retained (equal to the year) for a future subject × year split.
 **Changelog v1.2 (implementation note):** FR-40/FR-43 — the shipped **submission** importer takes a **wide monthly attendance grid** (`Turma, student_name, Total, 1..31, notes`; `X` marks a day; `Turma`/`Total` ignored, class via `--class`), not the `attended_days` ISO-date list in FR-30. Day columns map to days of the reporting month; a mark on a non-existent day is rejected. Roster, data model, and compilation are unchanged. See `Docs/CLI_GUIDE.md` for the operator-facing format.
 **Changelog v1.1:** Platform split adopted — **development on Linux, deliverable runs on Windows** (admin GUI in the browser, served by the C++ backend on localhost). Added GUI implementation requirements (FR-GUI), Windows-target build/packaging requirements, cross-platform portability requirements, revised CI matrix, CSV Windows-hardening requirements, and dual-platform DoD.
 
@@ -27,7 +28,7 @@ Requirement classes: **FR** (functional), **FR-GUI** (GUI-specific), **CSV** (Wi
 | FR-01 | `init` (CLI) / first-launch wizard (GUI) creates the database file and applies all schema migrations in order | M | Fresh data dir → `academy.db` with all tables; idempotent re-run; migrations tracked in `schema_migrations` |
 | FR-02 | Configuration file (JSON/TOML) defines subjects, classes, teachers, note-length cap, data-directory override, GUI port override | M | Missing config → exit 3 / GUI first-run wizard; invalid values rejected at load |
 | FR-03 | Data directory defaults: `%LOCALAPPDATA%\AcademyReports\` (Windows), `~/.local/share/academy-reports/` (Linux dev); configurable in both places | M | Path resolution uses `std::filesystem::path` exclusively; verified by platform-path unit tests |
-| FR-04 | CLI commands: `init`, `import-roster`, `set-calendar`, `template`, `import`, `compile`, `export`, `list-periods`, `coverage-report`, `attendance-summary`, `serve`, `import-log`, `backup` | M | `--help` on every command; unknown command → exit 3 + usage |
+| FR-04 | CLI commands: `init`, `import-roster`, `set-holidays`, `template`, `import`, `compile`, `export`, `list-periods`, `coverage-report`, `attendance-summary`, `serve`, `import-log`, `backup` | M | `--help` on every command; unknown command → exit 3 + usage |
 
 #### 2.2 Admin GUI (maps 1:1 to ARCHITECTURE.md §4.0; implementation view)
 
@@ -57,7 +58,7 @@ Requirement classes: **FR** (functional), **FR-GUI** (GUI-specific), **CSV** (Wi
 
 | ID | Requirement | Priority | Acceptance criteria |
 |----|-------------|----------|---------------------|
-| FR-20 | Teaching days stored as a set for (class, period); replacement atomic | M | GUI picker and `set-calendar` produce identical state |
+| FR-20 | Class days derived as weekdays minus academy holidays; holidays stored as a set per period, replacement atomic (v1.5, supersedes per-class teaching days) | M | GUI holidays field and `set-holidays` produce identical state |
 | FR-21 | Rejects invalid dates, dates outside the period's month, duplicates | M | "2026-11-31" and "2026-12-01" in 2026-11 rejected |
 | FR-22 | Leap-year February handled correctly | M | 2028-02-29 accepted |
 | FR-23 | Templates embed teaching days as reference header | M | Generated CSV contains all registered days |
@@ -98,7 +99,7 @@ Requirement classes: **FR** (functional), **FR-GUI** (GUI-specific), **CSV** (Wi
 | FR-53 | Notes block: teacher name + verbatim text, HTML-escaped (security — mirrors GR-05) | M | `<script>` fixture renders inert |
 | FR-54 | Off-calendar days rendered distinctly with footnote | M | Matches FR-44 flags |
 | FR-55 | Coverage summary: entries/enrolled per class + missing students + unresolved warnings | M | "Maths 8th: 13/15" verified |
-| FR-56 | Compile fails clearly when a class has entries but no calendar | M | Error names class and fix (`set-calendar` / GUI calendar screen) |
+| FR-56 | ~~Compile fails clearly when a class has entries but no calendar~~ **Retired (v1.5):** class days are the month's weekdays, so compile never lacks a calendar | — | n/a — no calendar to be missing |
 | FR-57 | Print-optimized HTML, embedded CSS, A4 breaks; renders in Chrome + Edge | M | Visual QA checklist per release |
 | FR-58 | Archives under `<data-dir>/reports/YYYY-MM/`, timestamped deterministic names, immutable | M | Re-compile yields new archive; old untouched |
 

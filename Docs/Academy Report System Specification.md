@@ -1,9 +1,11 @@
 # Academy Monthly Report System — Architecture & Product Specification
 
-**Document version:** 1.4
+**Document version:** 1.6
 **Date:** December 2026
 **Role:** Senior System Architect
 **Status:** Design approved; implementation in progress
+**Changelog v1.6 (implementation note):** The **class** is now the **year group** — there is no separate class id to enter. Roster import takes no `--class`; each student is filed under their own `year_of_study` (`class_id = year_of_study`), so one combined CSV covering every year imports in a single pass (CLI `import-roster <file>`, HTTP `POST /api/roster`). Submissions and the admin GUI are scoped by **year**: CLI `import --year N`, HTTP `POST /api/submission?year=N&period=…`. The report shows a single `(year N)` per student and coverage per year. No schema change — the `class_id` column is retained (still equal to the year) so a future subject × year class split can reuse it.
+**Changelog v1.5 (implementation note):** The per-class **teaching calendar** (an explicitly entered list of the days a class met, §4/FR-20, registered via `set-calendar`) was replaced by a **weekday rule**: class days are every **weekday (Mon–Fri)** of the reporting month, minus an **academy-wide list of holiday/closed dates** set once per period (`set-holidays --period YYYY-MM [--days …]`, HTTP `POST /api/holidays?period=…`). Weekends and holidays are "No class"; a missed weekday is "Absent"; a mark on a weekend/holiday is "off-calendar" — attendance semantics (§5.2) and the compiled report are otherwise unchanged. Consequence: **FR-56 is retired** — compile no longer refuses for a missing calendar, since weekday class days always exist. The old `teaching_days` table is superseded by `holidays(period, day)` (migration v4; v3 kept but unused, migrations being append-only).
 **Changelog v1.4 (implementation note):** The teacher **submission** format shipped differently from §4.3/FR-30. Instead of a per-row `attended_days` list of ISO dates, submissions are a **wide monthly attendance grid**: columns `Turma, student_name, Total, 1..31, notes`, with an **`X`** in a day column marking attendance (`Turma`/`Total` ignored; the class is supplied out-of-band via `--class`). The import maps marked day columns to days of the reporting month (rejecting marks on non-existent days). Roster registration, the data model, attendance semantics (§5.2) and the compiled report are unchanged. The `attended_days` description in §4.3/FR-30 reflects the original design, not the current importer — see `Docs/CLI_GUIDE.md` for the shipped format.
 **Changelog v1.3:** **Platform split adopted — development on Linux, administrative operation on Windows.** The admin interface is now a **local GUI (browser-based admin application served by the C++ backend on localhost)** used on the Windows workstation, coexisting with the CLI. Added §6.4 (GUI architecture decision), FR-GUI requirements, Windows runtime/deployment requirements, Excel/UTF-8 BOM handling for CSV templates, updated stack, roadmap, risks, and DoD.
 **Changelog v1.2:** Language baseline raised to **Modern C++ (C++20)**; §7.1 engineering standards added.
@@ -130,8 +132,8 @@ The GUI is the admin's primary interface on Windows. Screens map 1:1 to the CLI 
 
 - A **class** = subject × year of study (e.g. Maths × 8th grade) with one or more assigned teachers.
 - Classes are defined by the administrator before each school term/year.
-- Per period, the administrator registers each class's **teaching calendar**: the set of days the class met (GUI month-grid picker, or `set-calendar --class "maths-8" --period 2026-11 --days 2026-11-03,...`).
-- The teaching calendar is the reference against which attendance is validated and absences are computed.
+- Class days are derived automatically (v1.5): every **weekday (Mon–Fri)** of the reporting month, minus an academy-wide list of **holiday/closed dates** the administrator may register per period (`set-holidays --period 2026-11 [--days 2026-11-25,...]`). No per-class calendar is entered.
+- Those derived class days are the reference against which attendance is validated and absences are computed.
 
 ### 4.3 FR-3 — Template generation (Windows/Excel-hardened)
 
@@ -550,7 +552,7 @@ Unchanged from v1.2, with one GUI addition:
 | Browser default-quirks (Edge vs Chrome dialogs, file download locations) | Admin confusion | GUI-12 browser support statement; download flows tested on both |
 | Localhost GUI assumed safe → later exposed to network | Privacy/security incident | v1 hard-binds 127.0.0.1; ADR documents that any network exposure is a Phase 3 redesign with auth/TLS |
 | Uneven C++20 `<chrono>` support on MSVC builds | Build issues on the deliverable | Compiler matrix pinned; Windows CI job green is a release precondition |
-| Admin forgets to register the teaching calendar | Absences computable nowhere | Compile refuses without calendar; dashboard shows "missing calendar" state prominently |
+| ~~Admin forgets to register the teaching calendar~~ (retired v1.5) | n/a | Class days derive from the weekday rule, so there is no calendar to forget; the admin registers only holidays, which are optional |
 | Name collisions (same name + year) | Wrong attribution | Rejection + disambiguation at roster time; IDs internally |
 | Late teacher submissions | Incomplete reports | Coverage flags; compile doesn't block; dashboard pending list |
 | Database corruption / accidental deletion | Data loss | Daily copy habit via one-click GUI backup + post-compile reminders; reports archived immutable |
@@ -564,11 +566,11 @@ Unchanged from v1.2, with one GUI addition:
 - [ ] Linux development environment fully productive: presets, tests, sanitizers, tidy — all green (QA_HANDBOOK gate).
 - [ ] `init` creates the database and loads configuration (subjects, classes, teachers).
 - [ ] Roster import registers students from name + year of study only, with duplicate detection (GUI + CLI).
-- [ ] Teaching calendars registrable per class per period (GUI month-grid picker + `set-calendar`); month-boundary validation enforced.
+- [ ] Class days derived from the weekday rule; academy holidays registrable per period (`set-holidays` + GUI field); month-boundary validation enforced.
 - [ ] Templates downloadable per class per period, **UTF-8 with BOM, Excel round-trip verified**, teaching days included as reference.
 - [ ] Submissions importable (GUI drag-and-drop + CLI) with the full validation matrix; off-calendar dates kept and flagged; transactional; actionable per-row messages.
 - [ ] Compilation produces a print-ready HTML report grouped by subject → year → student, with month-grid attendance calendars (attended/absent/no-class, attended/expected counts), teacher-attributed notes blocks, coverage summary, and reconciliation flags; viewable in the GUI preview.
-- [ ] Compile fails clearly when a class has entries but no registered teaching calendar.
+- [x] ~~Compile fails clearly when a class has entries but no registered teaching calendar.~~ Retired (v1.5): class days are the month's weekdays, so compile always has them.
 - [ ] **Admin GUI runs on Windows 10/11: single-executable launch → browser opens dashboard → full monthly cycle completable without a terminal; localhost-only binding; Chrome and Edge verified.**
 - [ ] CLI–GUI parity holds (GUI-11): every GUI action has a CLI equivalent hitting the same service code.
 - [ ] GUI-guided backup works (copies DB + reports to a chosen location); post-compile backup reminder active.
